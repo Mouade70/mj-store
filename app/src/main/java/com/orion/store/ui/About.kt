@@ -78,7 +78,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.system.exitProcess
 
-const val ORION_SITE = "https://orionstore.pages.dev"
+const val ORION_SITE = "https://github.com/Mouade70/mj-store"
 const val WORKER_URL = "https://orion-relay.sarthaksinha5088.workers.dev/"
 
 /** Showcase badge visuals, shared with the profile sheet. */
@@ -146,7 +146,7 @@ private fun DevCoin(vm: MainViewModel, profile: DevProfile, slots: List<String>,
 fun AboutTab(vm: MainViewModel, padding: PaddingValues) {
     val s = LocalS.current; val d = LocalD.current; val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val clip = LocalClipboardManager.current
     val cs = MaterialTheme.colorScheme
-    val profile = vm.config?.devProfile ?: Defaults.DEV_PROFILE; val socials = vm.config?.socials ?: Defaults.DEV_SOCIALS; val donation = vm.config?.donation ?: Defaults.DONATION
+    val profile = Defaults.DEV_PROFILE; val socials = Defaults.DEV_SOCIALS; val donation = Defaults.DONATION
     var flipped by remember { mutableStateOf(false) }; var leaderboard by remember { mutableStateOf(false) }; var submit by remember { mutableStateOf(false) }
     LaunchedEffect(flipped) { if (flipped) { delay(6000); flipped = false } }
     LaunchedEffect(Unit) { if (s.coinFlipHintCount < 3) { delay(1600); flipped = true; vm.set { it.incrementCoinFlipHint() } } }

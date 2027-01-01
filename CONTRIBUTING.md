@@ -1,6 +1,6 @@
-# Contributing to Orion Store
+# Contributing to MJ Store
 
-Thanks for helping! Orion is a native Kotlin / Jetpack Compose Android app, with the catalog living in [Orion-Data](https://github.com/RookieEnough/Orion-Data). Pick the right repo:
+Thanks for helping! MJ Store (a GPL-3.0 fork of Orion Store — see README attribution) is a native Kotlin / Jetpack Compose Android app, with the catalog living in [Orion-Data](https://github.com/RookieEnough/Orion-Data). Pick the right repo:
 
 - **Client bugs and features** (UI, downloads, installs, settings) → this repo
 - **Catalog listings, apps.json, data-plane scripts** → [Orion-Data](https://github.com/RookieEnough/Orion-Data)
@@ -44,11 +44,11 @@ Optional screenshot tests (dev only, needs network):
 5. New user-facing strings go in `app/src/main/res/values/strings.xml` only. Other languages arrive through Crowdin.
 6. No AI co-author trailers in commit messages. Lines like `Co-Authored-By: Claude <noreply@anthropic.com>` (and the Copilot, Cursor, Codex equivalents) make GitHub list the AI tool as a repository contributor, so PRs carrying them fail the PR check. Using AI tools to write the code is fine, just drop the trailer: in Claude Code set `attribution.commit` to an empty string in `settings.json`, or amend the commit message before pushing.
 
-7. No vendor provider presets. Do not open a PR that adds your own company's AI gateway, API service, or similar commercial service as a preset provider in Orion AI, or anywhere else in the app. Preset placement is not advertising space, and these PRs are closed without review. Anyone can already use an OpenAI-compatible service through the Custom provider option. If you think a provider genuinely belongs in Orion, open an issue first and let the maintainer decide.
+7. No vendor provider presets. Do not open a PR that adds your own company's AI gateway, API service, or similar commercial service as a preset provider in MJ AI, or anywhere else in the app. Preset placement is not advertising space, and these PRs are closed without review. Anyone can already use an OpenAI-compatible service through the Custom provider option. If you think a provider genuinely belongs in MJ Store, open an issue first and let the maintainer decide.
 
 ## Issues
 
-Use the issue templates. For crashes, include Android version, device, and Orion version (About → version). For catalog requests (missing apps, wrong versions), open them on Orion-Data.
+Use the issue templates. For crashes, include Android version, device, and MJ Store version (About → version). For catalog requests (missing apps, wrong versions), open them on Orion-Data.
 
 ## License
 

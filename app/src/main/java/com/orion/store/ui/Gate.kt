@@ -46,7 +46,7 @@ fun ForcedGate(vm: MainViewModel) {
     val stats = if (test != null) (if (status == "scan_complete") VtStats(harmless = 70, undetected = 2) else null) else (vm.fResult ?: vm.forcedVt.result)?.stats
     val can = status == "ready_to_scan_or_install" || status == "scan_complete"
     val exported = if (test != null) status == "install_failed" else s.forcedStoreUpdate?.exported == true
-    val exportPath = if (test != null) "/storage/emulated/0/Download/OrionStore_9.9.9.apk" else vm.fExportPath
+    val exportPath = if (test != null) "/storage/emulated/0/Download/MJStore_9.9.9.apk" else vm.fExportPath
     val scanPct = if (test != null) (if (status == "scanning") 42f else 0f) else vm.forcedVt.progress
     val progress = if (test != null) (FORCED_TEST_PROGRESS[status] ?: 0).toFloat() else vm.fProgress.toFloat()
     val text = if (test != null) FORCED_TEST_TEXT[status]?.let { stringResource(it) }.orEmpty() else vm.fText
@@ -229,7 +229,7 @@ private fun DevPanel(vm: MainViewModel, status: String, progress: Float, text: S
 fun Maintenance(vm: MainViewModel) {
     var game by remember { mutableStateOf(false) }; var donate by remember { mutableStateOf(false) }
     var taps by remember { mutableIntStateOf(0) }; var last by remember { mutableLongStateOf(0L) }; var dev by remember { mutableStateOf(false) }
-    val socials = vm.config?.socials ?: Defaults.DEV_SOCIALS
+    val socials = Defaults.DEV_SOCIALS
     val cs = MaterialTheme.colorScheme; val ty = MaterialTheme.typography; val still = LocalS.current.calm
     val inf = rememberInfiniteTransition(label = "bg")
     val spin by inf.animateFloat(0f, if (still) 0f else 360f, infiniteRepeatable(tween(60_000, easing = LinearEasing)), label = "spin")
@@ -294,5 +294,5 @@ fun Maintenance(vm: MainViewModel) {
         }
     }
     if (game) DinoGameSheet(vm) { game = false }
-    if (donate) DonationSheet(vm, vm.config?.donation ?: Defaults.DONATION) { donate = false }
+    if (donate) DonationSheet(vm, Defaults.DONATION) { donate = false }
 }

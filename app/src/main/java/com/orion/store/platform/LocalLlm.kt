@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
-/** On-device models for Orion AI: LiteRT-LM builds from Hugging Face's litert-community, downloaded through Orion's own downloader
+/** On-device models for MJ AI: LiteRT-LM builds from Hugging Face's litert-community, downloaded through Orion's own downloader
  *  (resumable, keeps going in the background) and run on the CPU. */
 object LocalLlm {
     class Model(val id: String, val name: String, val repo: String, val file: String, val mb: Int, val ramGb: Int, val blurb: String) {

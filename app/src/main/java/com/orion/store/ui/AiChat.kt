@@ -70,7 +70,7 @@ class AiMsg(val user: Boolean, text: String, apps: List<AppItem> = emptyList(), 
     var shown = false
 }
 
-/** One chat with Orion AI. Lives on the view model, so closing the chat screen keeps the conversation. */
+/** One chat with MJ AI. Lives on the view model, so closing the chat screen keeps the conversation. */
 class AiSession {
     val messages = mutableStateListOf<AiMsg>()
     var busy by mutableStateOf(false); private set
@@ -139,7 +139,7 @@ private val STARTERS: List<Triple<ImageVector, Int, List<Int>>> = listOf(
 )
 private val AiTop @Composable get() = WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
 
-/** A shape that keeps morphing through the expressive set; [fast] while Orion AI is answering. Holds still with animations off. */
+/** A shape that keeps morphing through the expressive set; [fast] while MJ AI is answering. Holds still with animations off. */
 @Composable
 private fun AiOrb(size: androidx.compose.ui.unit.Dp, fast: Boolean, icon: ImageVector = Sym.AutoAwesome) {
     val cs = MaterialTheme.colorScheme; val still = LocalS.current.calm
@@ -148,7 +148,7 @@ private fun AiOrb(size: androidx.compose.ui.unit.Dp, fast: Boolean, icon: ImageV
     MorphBlob(AI_SHAPES, i, size, cs.primaryContainer) { Icon(icon, null, Modifier.size(size * .5f), tint = cs.onPrimaryContainer) }
 }
 
-/** Orion AI: describe an app, get matches from the catalog with one-tap downloads. Back closes it, like every other screen. */
+/** MJ AI: describe an app, get matches from the catalog with one-tap downloads. Back closes it, like every other screen. */
 @Composable
 fun AiScreen(vm: MainViewModel, onClose: () -> Unit) {
     BackHandler(vm.selectedApp == null, onBack = onClose)
@@ -256,7 +256,7 @@ private fun AiBubble(vm: MainViewModel, m: AiMsg) = Row(Modifier.fillMaxWidth())
             else Text(m.text, style = MaterialTheme.typography.bodyLarge, color = if (m.error) cs.onErrorContainer else cs.onSurface)
         }
         if (m.stopped) Text(stringResource(R.string.ai_stopped), Modifier.padding(start = 12.dp, top = 4.dp), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-        // Features Orion AI pointed at, one tap away: the chat closes and the screen or setting opens
+        // Features MJ AI pointed at, one tap away: the chat closes and the screen or setting opens
         AnimatedVisibility(m.features.isNotEmpty()) {
             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 m.features.forEach { f ->
@@ -273,7 +273,7 @@ private fun AiBubble(vm: MainViewModel, m: AiMsg) = Row(Modifier.fillMaxWidth())
     }
 }
 
-/** While the first words are on their way: a morphing indicator and a rotating line about what Orion AI is up to. */
+/** While the first words are on their way: a morphing indicator and a rotating line about what MJ AI is up to. */
 @Composable
 private fun Waiting() = Row(verticalAlignment = Alignment.CenterVertically) {
     var step by remember { mutableIntStateOf(0) }
@@ -410,7 +410,7 @@ private val PROVIDER_NOTES: Map<AiProvider, Int> = mapOf(AiProvider.GEMINI to R.
     AiProvider.OPENROUTER to R.string.ai_provider_note_openrouter, AiProvider.GROQ to R.string.ai_provider_note_groq, AiProvider.DEEPSEEK to R.string.ai_provider_note_deepseek,
     AiProvider.MISTRAL to R.string.ai_provider_note_mistral, AiProvider.CUSTOM to R.string.ai_provider_note_custom)
 
-/** Where Orion AI runs: two big choices, then one clean dropdown for the cloud provider. */
+/** Where MJ AI runs: two big choices, then one clean dropdown for the cloud provider. */
 @Composable
 private fun ProviderPicker(p: AiProvider, onPick: (AiProvider) -> Unit) {
     val cs = MaterialTheme.colorScheme; val local = p == AiProvider.LOCAL

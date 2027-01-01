@@ -14,7 +14,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
-/** Chat providers for Orion AI. Gemini and Claude have their own formats, Local runs on the phone, the rest speak the OpenAI chat format. */
+/** Chat providers for MJ AI. Gemini and Claude have their own formats, Local runs on the phone, the rest speak the OpenAI chat format. */
 enum class AiProvider(val id: String, val label: String, val base: String, val model: String, val keyUrl: String, val keyHint: String) {
     GEMINI("gemini", "Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash", "https://aistudio.google.com/apikey", "AIza..."),
     OPENAI("openai", "ChatGPT", "https://api.openai.com/v1", "gpt-6.1-terra", "https://platform.openai.com/api-keys", "sk-..."),
@@ -42,14 +42,14 @@ object OrionAi {
      *  know about those apps. On-device models have a small context, so they only see each message's local matches. */
     fun system(tv: Boolean, catalog: List<AppItem>, guide: List<Pair<String, String>>, full: Boolean) = buildString {
         if (!full) {
-            append("You are Orion AI in Orion Store. Reply in the user's language, plain text, under 70 words. ")
+            append("You are MJ AI in MJ Store. Reply in the user's language, plain text, under 70 words. ")
             append("Recommend only apps from Catalog matches, with the number in brackets like Metrolist [12]. Suggest 3 apps. ")
             append("For how-to questions, use the Orion guide lines and mention the guide number like Palette maker [g12]. ")
             append("Do not invent apps or numbers. Skip apps already on this phone unless asked. ")
             append(if (tv) "Prefer TV apps." else "Prefer Android apps.")
             return@buildString
         }
-        append("""You are Orion AI inside Orion Store, a free and open source Android app store with no ads. Help people find apps from the Orion catalog.
+        append("""You are MJ AI inside MJ Store, a free and open source Android app store with no ads. Help people find apps from the Orion catalog.
 - Mention every app you recommend with its catalog number in square brackets, like Metrolist [12]. For app requests suggest 3 to 5 apps, best first, a few words on each.
 - Recommend only apps ${if (full) "in the catalog below. \"Catalog matches\" in a message adds details for likely ones" else "from \"Catalog matches\" in the latest message"}. Never invent apps or numbers. If nothing fits, say so and suggest how to ask.
 - For questions about Orion itself (how to do something, where a setting is, what a feature does), answer from the Orion guide${if (full) " below" else " notes in the message"} in two or three sentences and mention the feature with its guide number, like Palette maker [g12], so the user can open it. Never invent features.
@@ -183,7 +183,7 @@ object OrionAi {
 
     internal fun authed(p: AiProvider, key: String, b: Request.Builder) = b.apply {
         if (key.isNotBlank()) header("Authorization", "Bearer $key")
-        if (p == AiProvider.OPENROUTER) { header("HTTP-Referer", "https://github.com/RookieEnough/Orion-Store"); header("X-Title", "Orion Store") }
+        if (p == AiProvider.OPENROUTER) { header("HTTP-Referer", "https://github.com/Mouade70/mj-store"); header("X-Title", "MJ Store") }
     }
 
     private fun fail(code: Int, body: String, model: String): AiError {

@@ -47,3 +47,6 @@ __pycache__/
 # Custom sound effects (local only)
 sounds/
 app/src/main/res/raw/*.wav
+
+# MJ Store release artifacts (publish via GitHub Releases, not git)
+*.apk

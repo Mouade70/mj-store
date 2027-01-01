@@ -12,20 +12,20 @@ android {
     namespace = "com.orion.store"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.orion.store"
+        applicationId = "app.mjstore.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 60
-        versionName = "3.5.9"
+        versionCode = 1
+        versionName = "1.0.0"
         // Include x86_64 alongside ARM ABIs for Waydroid, Chromebooks, and x86_64 Android devices
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     signingConfigs {
         if (keystore != null) create("release") {
             storeFile = rootProject.file(keystore.getProperty("storeFile"))
-            storePassword = System.getenv("ORION_STORE_PASSWORD") ?: keystore.getProperty("storePassword")
+            storePassword = System.getenv("MJ_STORE_PASSWORD") ?: keystore.getProperty("storePassword")
             keyAlias = keystore.getProperty("keyAlias")
-            keyPassword = System.getenv("ORION_KEY_PASSWORD") ?: System.getenv("ORION_STORE_PASSWORD") ?: keystore.getProperty("keyPassword")
+            keyPassword = System.getenv("MJ_KEY_PASSWORD") ?: System.getenv("MJ_STORE_PASSWORD") ?: keystore.getProperty("keyPassword")
             enableV1Signing = true
             enableV2Signing = true
         }
@@ -44,7 +44,7 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true; aidl = false }
     packaging {
-        // Orion ships as a GitHub download, so the download size wins over install-time extraction of the .so files
+        // MJ Store ships as a GitHub download, so the download size wins over install-time extraction of the .so files
         jniLibs.useLegacyPackaging = true
         // BouncyCastle data for algorithms Orion never touches (post-quantum Picnic tables, PKIX reviewer messages)
         // The on-device AI engine (about 10 MB) downloads the first time someone picks an on-device model, so it never ships in the APK

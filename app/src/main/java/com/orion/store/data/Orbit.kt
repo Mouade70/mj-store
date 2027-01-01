@@ -1594,7 +1594,7 @@ object Orbit {
         val metrolist = "metrolist" in "$urlL $nameL $authorL"
         return when {
             revanced -> "Orbit can't maintain ReVanced apps. Follow Morphe instead."
-            metrolist -> "Orion does not want Metrolist to be added on Orion."
+            metrolist -> "MJ Store does not want Metrolist to be added on MJ Store."
             else -> null
         }
     }

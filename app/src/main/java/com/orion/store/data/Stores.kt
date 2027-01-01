@@ -105,7 +105,7 @@ val MAX_DOWNLOADS = 1..10
 
 @Serializable data class Settings(
     val theme: String = "light",
-    val palette: String = "orion",
+    val palette: String = "mj",
     val appFont: String = "spaceGrotesk",
     val fontScale: Float = 1f,
     val customFonts: List<CustomFont> = emptyList(),
@@ -136,7 +136,7 @@ val MAX_DOWNLOADS = 1..10
     val autoSkip: Set<String> = emptySet(),
     /** Orion Library: Beta, Alpha and Nightly builds are hidden wherever a stable release exists; overrides per-app channels while on. */
     val stableOnly: Boolean = true,
-    /** Orion Store: automatically prefer newer pre-release builds (Beta, Alpha, Nightly) when available. */
+    /** MJ Store: automatically prefer newer pre-release builds (Beta, Alpha, Nightly) when available. */
     val includePreReleases: Boolean = false,
     /** Orbit: include pre-releases globally for all Orbit apps in addition to each entry's own pre-release setting. */
     val orbitIncludePre: Boolean = false,
@@ -275,7 +275,7 @@ val MAX_DOWNLOADS = 1..10
     val devConfigUrl: String = "",
     /** Sweep: clear an app's cache as soon as its page opens. Off by default, and needs Shizuku or root. */
     val autoCleanCache: Boolean = false,
-    /** Orion AI: the button on store tabs, chat sounds, and the provider in use. Keys stay on this device and only go to their own provider. */
+    /** MJ AI: the button on store tabs, chat sounds, and the provider in use. Keys stay on this device and only go to their own provider. */
     val aiButton: Boolean = true,
     val aiSounds: Boolean = true,
     /** Follow Orion's own pre-releases. Off by default: beta builds are allowed to be buggy. */

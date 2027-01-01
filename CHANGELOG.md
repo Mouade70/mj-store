@@ -1,0 +1,66 @@
+# Changelog
+
+All notable changes to **MJ Store** are documented here.
+
+MJ Store is a fork of [Orion Store](https://github.com/RookieEnough/Orion-Store)
+by RookieEnough (GPL-3.0). This changelog covers MJ Store's own releases only;
+for everything before the fork, see Orion Store's release history. The format
+is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and MJ
+Store uses its own version numbers starting at 1.0.0.
+
+## [Unreleased]
+
+### Added
+
+- Fork documentation: rewritten README with upstream attribution,
+  `docs/ARCHITECTURE.md`, `docs/MIGRATION.md`, `docs/TESTING.md` and this
+  changelog.
+
+<!-- Maintainer: move items from Unreleased into the 1.0.0 section when the
+     release is actually published, and set its date. Do not date a release
+     that has not shipped. -->
+
+## [1.0.0] — unreleased
+
+First MJ Store release: a rebranded fork of Orion Store 3.5.9. No new store
+features are claimed for this release; it exists to establish MJ Store's own
+identity, signing key and release line on top of upstream's work.
+
+### Changed
+
+- Rebranded Orion Store → **MJ Store**: app name and user-visible strings.
+- New application ID: `app.mjstore.android` (upstream: `com.orion.store`).
+  MJ Store installs side by side with Orion Store and does not update it;
+  see [docs/MIGRATION.md](docs/MIGRATION.md).
+- Version reset to 1.0.0 (versionCode 1) for MJ Store's own release line.
+- Self-update and release checks point at the MJ Store repository
+  (`github.com/Mouade70/mj-store`, planned) instead of upstream's.
+- Support contact updated to the MJ Store maintainer.
+- Gradle root project renamed to `MJ-Store`.
+
+### Added
+
+- `mjstore://` deep-link scheme. The upstream `orionstore://` scheme and
+  `obtainium://` import links continue to work.
+
+### Kept from upstream (unchanged)
+
+- The full Orion Store feature set: public Orion-Data catalog with mirrors,
+  GitHub/GitLab/Codeberg release resolution, Orbit, update center, native /
+  Shizuku / Dhizuku / root / wireless-ADB installers, local APK & bundle
+  installs, Sentinel + VirusTotal checks, Guardian tools, Shizuku apps and
+  Magisk modules sections, AI assistant, Material 3 Expressive theming.
+- Catalog data source: [Orion-Data](https://github.com/RookieEnough/Orion-Data),
+  maintained by the Orion Store project.
+- Internal package name (`com.orion.store`) and class names, deliberately, to
+  keep upstream merges mechanical and authorship clear.
+- GPL-3.0 license and all upstream copyright/credit notices.
+
+### Known limitations
+
+- No data migration from Orion Store: settings, favorites, Orbit follows and
+  profile/XP start fresh, because Android app data is per application ID.
+- Self-update only works once the first release is published in the MJ Store
+  repository.
+- Catalog content is controlled upstream (Orion-Data); listings can change
+  or disappear independently of MJ Store releases.

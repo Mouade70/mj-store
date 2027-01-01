@@ -243,6 +243,7 @@ private fun NextBoss(ads: Int) {
 
 /** Unity starts on first use: initializing at boot spun up its WebView on the main thread and hitched the first seconds. */
 private suspend fun unityLoad(ctx: Context) {
+    if (Defaults.UNITY_GAME_ID.isBlank()) throw IllegalStateException("Ads are not configured in MJ Store")
     // Its startup hook is removed from the manifest so Unity never runs at app start; it runs here, on the first ad
     if (!UnityAds.isInitialized) androidx.startup.AppInitializer.getInstance(ctx.applicationContext).initializeComponent(com.unity3d.services.core.configuration.AdsSdkInitializer::class.java)
     if (!UnityAds.isInitialized) suspendCancellableCoroutine { c ->
@@ -832,7 +833,7 @@ fun bundleIssueBody(title: String, description: String, icon: String, color: Str
     }
     return listOf("## Custom Bundle Submission", "", "**Title:** $title", "**Description:** $description", "**Icon:** `$icon`", "**Color:** `$color`",
         submitter?.takeIf { it.isNotEmpty() }?.let { "**Submitted by:** $it" } ?: "", "", "### Apps (${appIds.size})", lines, "", "---",
-        "_Submitted via Orion Store Custom Bundle Creator. Add the `approve` label to publish._").filter { it.isNotEmpty() }.joinToString("\n")
+        "_Submitted via MJ Store Custom Bundle Creator. Add the `approve` label to publish._").filter { it.isNotEmpty() }.joinToString("\n")
 }
 
 @Composable
@@ -1927,7 +1928,7 @@ fun SubmissionSheet(vm: MainViewModel, onDismiss: () -> Unit) = OrionSheet(onDis
                     Icon(Sym.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.community_copy_markdown))
                 }
                 Eyebrow(stringResource(R.string.community_deep_link), cs.onSurfaceVariant)
-                Text("orionstore://app/${enc(id)}", style = ty.bodySmall, fontFamily = FontFamily.Monospace)
+                Text("mjstore://app/${enc(id)}", style = ty.bodySmall, fontFamily = FontFamily.Monospace)
             }
         }
     }

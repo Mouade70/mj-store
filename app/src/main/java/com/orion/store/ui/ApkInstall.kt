@@ -220,7 +220,7 @@ class ApkInstallActivity : ComponentActivity() {
                             if (optsOn && optR != null) Note(Sym.Tune, stringResource(R.string.guide_beyond_install), stringResource(R.string.apkinstall_beyond_body, when (optR) { "root" -> "root"; "shizuku" -> "Shizuku"; else -> stringResource(R.string.apkinstall_route_name_wireless) }), cs.secondaryContainer, cs.onSecondaryContainer)
                             else if (r != null) Note(Sym.Bolt, stringResource(R.string.apkinstall_fast_install), r.second, cs.secondaryContainer, cs.onSecondaryContainer)
                             else if (WirelessAdb.supported) Note(Sym.Schedule, stringResource(R.string.apkinstall_skip_24h_wait), stringResource(R.string.apkinstall_skip_24h_body),
-                                cs.surfaceContainerHigh, cs.onSurface) { TextButton({ startActivity(Intent(this@ApkInstallActivity, OrionActivity::class.java).setData("orionstore://settings/installer".toUri())); finish() }) { Text(stringResource(R.string.apkinstall_set_up)) } }
+                                cs.surfaceContainerHigh, cs.onSurface) { TextButton({ startActivity(Intent(this@ApkInstallActivity, OrionActivity::class.java).setData("mjstore://settings/installer".toUri())); finish() }) { Text(stringResource(R.string.apkinstall_set_up)) } }
                             InsightsCard(st.apk, ins)
                             if (optR != null) {
                                 Surface({ optsOn = !optsOn }, Modifier.fillMaxWidth().padding(top = 12.dp), shape = RoundedCornerShape(20.dp), color = if (optsOn) cs.secondaryContainer else cs.surfaceContainerHigh) {

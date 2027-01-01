@@ -128,7 +128,7 @@ object Downloads {
         app = ctx.applicationContext
         runCatching {
             File(dir(), ".nomedia").createNewFile()
-            dir().listFiles { f -> f.name.startsWith("OrionStore_") && f.name.endsWith(".apk") && f.name != keep && !jobs.containsKey(f.name) }?.forEach { it.delete() }
+            dir().listFiles { f -> f.name.startsWith("MJStore_") && f.name.endsWith(".apk") && f.name != keep && !jobs.containsKey(f.name) }?.forEach { it.delete() }
             dir().listFiles { f -> f.name.endsWith(".parts") && f.name.removeSuffix(".parts").let { !jobs.containsKey(it) && !parts.containsKey(it) } }?.forEach { it.delete() }
         }
     }
