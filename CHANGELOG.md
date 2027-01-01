@@ -1,3 +1,10 @@
+## 5.0.0
+
+- Master rebuild: centralized design tokens/measurements, adaptive rail/grids/centered content, 48dp accessible targets with semantics, compact hero, computed tab-bar padding
+- All 10 catalog sources wired into Settings with health status; heavy/per-ABI off by default; HTTPS-only source resolution
+- Orphan background engine stopped (Orbit/Shizu/Verifier), dead code/assets/LiteRT removed, notifications toggle wired
+- Button inventory and honest checklist in docs/MASTER_REBUILD_V5.md
+
 ## 3.2.0
 
 - Canva MJ icon everywhere: all densities, adaptive/round/monochrome,

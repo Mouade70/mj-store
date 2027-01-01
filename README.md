@@ -10,7 +10,7 @@ MJ Store browses a public catalog of open-source apps, resolves releases
 directly from their original sources (GitHub, GitLab, Codeberg), and installs
 and updates them on-device. Every download shows where it comes from.
 
-> **Status:** MJ Store 4.0.0 — complete redesign & engineering overhaul,
+> **Status:** MJ Store 5.0.0 — master product rebuild,
 > artwork hero cards, Material Symbols icons and Lottie animation
 > (licensed ready-made pieces, see [CREDITS.md](CREDITS.md)), and
 > MJ Music featured inside the store.

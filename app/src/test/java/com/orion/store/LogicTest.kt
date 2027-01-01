@@ -403,27 +403,6 @@ class LogicTest {
         assertTrue(detectFailureReason(OutOfMemoryError()).startsWith("OutOfMemoryError"))
     }
 
-    @Test fun packageDetectionResolvesVariablesAndInterpolation() {
-        // Many repos write `namespace = SOME_CONSTANT` or `applicationId = "$base.android"`. Detection used to see only
-        // quoted literals, so those repos came back with no package at all.
-        val kts = """
-            android {
-                namespace = MY_APP_ID
-                defaultConfig {
-                    applicationId = "${'$'}baseSuffix.android.gms"
-                }
-            }
-        """.trimIndent()
-        assertEquals("org.example.app", resolveGradleNamespace(kts, mapOf("MY_APP_ID" to "org.example.app")))
-        assertEquals("app.revanced.android.gms", resolveGradleApplicationId(kts, mapOf("baseSuffix" to "app.revanced")))
-        // Unresolvable identifiers stay unresolved instead of inventing a package
-        assertNull(resolveGradleNamespace("namespace = UNKNOWN_ID", emptyMap()))
-        // Literal forms keep working
-        assertEquals("com.plain.app", resolveGradleApplicationId("""applicationId "com.plain.app""""))
-        // `applicationIdSuffix` is not mistaken for `applicationId`
-        assertNull(resolveGradleApplicationId("""applicationIdSuffix = ".debug""""))
-    }
-
     @Test fun sameVersionRebuildRowComesOnlyFromAConfirmedVerdict() {
         // Patched builds keep the same version name, so a rebuild row is decided purely by release dates. That verdict is
         // made once from upstream data and published as-is, so mirror writes or screen re-warms cannot make it flash.
@@ -1461,22 +1440,6 @@ class LogicTest {
         val namePayload = appUpdatePayloadJson(app, "name", "Demo 2")
         assertTrue("\"platform\": \"Android\"" in namePayload)
         assertTrue("\"name\": \"Demo 2\"" in namePayload)
-    }
-
-    @Test fun tvRepoDetectionHelpers() {
-        val commented = """<manifest><!-- LEANBACK_LAUNCHER --><application><intent-filter><category android:name="android.intent.category.LAUNCHER"/></intent-filter></application></manifest>"""
-        val clean = stripXmlComments(commented)
-        assertFalse("LEANBACK_LAUNCHER" in clean)
-        assertEquals(2, moduleRank(clean, preferTv = true))
-        assertEquals(0, moduleRank(clean, preferTv = false))
-        assertEquals(3, moduleRank("<manifest><application/></manifest>", preferTv = true))
-
-        assertEquals("tv", tvKeywordFromAssetNames(listOf("AuraMusicTV-1.0.apk", "AuraMusic.apk")))
-        assertEquals("tv", tvKeywordFromAssetNames(listOf("SmartTv.apk")))
-        assertNull(tvKeywordFromAssetNames(listOf("activity-release.apk")))
-
-        assertTrue(isTvImage("https://example.com/screen-tv.png", ""))
-        assertFalse(isTvImage("https://example.com/apple-tv.png", "Apple TV"))
     }
 
     @Test fun bravePackageSeparationAndDevPrereleases() {
@@ -2728,66 +2691,6 @@ class LogicTest {
         assertEquals(listOf(onEntry.id), availableUpdates(listOf(onItem), onSettings, 2000L).map { it.id })
     }
 
-    @Test fun resolveGradleApplicationIdPrioritizesDefaultConfigOverSecondaryFlavor() {
-        val rootGradle = """
-            buildscript {
-                ext.applicationNamespace = "com.google.android.gms"
-                ext.basePackageName = "app.revanced"
-            }
-        """.trimIndent()
-        val rootProps = parseGradleProperties(
-            """
-            # sample comment
-            org.gradle.jvmargs=-Xmx4g
-            propNamespace=org.example.prop
-            """.trimIndent()
-        ) + mapOf("applicationNamespace" to "com.google.android.gms", "basePackageName" to "app.revanced")
-        val playServicesCoreGradle = """
-            android {
-                namespace "${'$'}applicationNamespace"
-                defaultConfig {
-                    applicationId "${'$'}{basePackageName}.android.gms"
-                }
-                productFlavors {
-                    "user" {
-                        applicationId = "org.microg.gms"
-                    }
-                }
-            }
-        """.trimIndent()
-        assertEquals("app.revanced.android.gms", resolveGradleApplicationId(playServicesCoreGradle, rootProps))
-        assertEquals("com.google.android.gms", resolveGradleNamespace(playServicesCoreGradle, rootProps))
-
-        // Kotlin DSL extra[...] and unbraced $var remain supported without masking defaultConfig
-        val kts = """
-            val appPrefix = "io.sample"
-            extra["suffix"] = "client"
-            android {
-                defaultConfig {
-                    applicationId = "${'$'}appPrefix.${'$'}{suffix}"
-                }
-                productFlavors {
-                    create("alt") {
-                        applicationId = "io.sample.alt"
-                    }
-                }
-            }
-        """.trimIndent()
-        assertEquals("io.sample.client", resolveGradleApplicationId(kts))
-
-        // Flavor-only modules with no defaultConfig applicationId still fall back cleanly
-        val flavorOnly = """
-            android {
-                productFlavors {
-                    foss { applicationId "org.demo.foss" }
-                }
-            }
-        """.trimIndent()
-        assertEquals("org.demo.foss", resolveGradleApplicationId(flavorOnly, emptyMap()))
-        assertEquals("org.example.prop", resolveGradleNamespace("""namespace "${'$'}propNamespace"""", rootProps))
-        assertTrue(rootGradle.isNotBlank())
-    }
-
     @Test fun availableUpdatesAndOrbitVersionsHandleResolvedPackageAndDebugApks() {
         val relMixed = CatalogProcessor.Release(
             tag = "v1.5.0",
@@ -3555,39 +3458,6 @@ class LogicTest {
         val cf = java.security.cert.CertificateFactory.getInstance("X.509")
         val certs = pem.inputStream().use { cf.generateCertificates(it) }
         assertTrue("Expected bundled root certificates, got ${certs.size}", certs.size >= 10)
-    }
-
-    @Test fun tokenVaultRoundTripsWrongPassphraseAndTamper() {
-        val src = Settings(
-            githubToken = "ghp_secret_123",
-            gitlabToken = "glpat_456",
-            codebergToken = "cb_789",
-            repoTokens = mapOf("github.com/org/private" to "ghp_scoped"),
-        )
-        assertTrue(TokenVault.hasTokens(src))
-        assertFalse(TokenVault.hasTokens(Settings()))
-        assertNull(TokenVault.encrypt(src, "   "))
-        assertNull(TokenVault.encrypt(Settings(), "passphrase"))
-
-        val bundle = TokenVault.encrypt(src, "correct horse battery staple")!!
-        val restored = TokenVault.decrypt(bundle, "correct horse battery staple")
-        assertEquals("ghp_secret_123", restored.githubToken)
-        assertEquals("glpat_456", restored.gitlabToken)
-        assertEquals("cb_789", restored.codebergToken)
-        assertEquals("ghp_scoped", restored.repoTokens["github.com/org/private"])
-
-        val applied = TokenVault.applyTokens(Settings(repoTokens = mapOf("gitlab.com/a/b" to "keep")), restored)
-        assertEquals("ghp_secret_123", applied.githubToken)
-        assertEquals("keep", applied.repoTokens["gitlab.com/a/b"])
-        assertEquals("ghp_scoped", applied.repoTokens["github.com/org/private"])
-
-        // Wrong passphrase must fail GCM verification
-        assertTrue(runCatching { TokenVault.decrypt(bundle, "wrong password") }.isFailure)
-        // Tampered ciphertext must fail GCM verification
-        val rawCt = TokenVault.b64Decode(bundle.ct)
-        rawCt[0] = (rawCt[0].toInt() xor 0xFF).toByte()
-        val tampered = bundle.copy(ct = TokenVault.b64Encode(rawCt))
-        assertTrue(runCatching { TokenVault.decrypt(tampered, "correct horse battery staple") }.isFailure)
     }
 
     @Test fun textFromAnotherAppStaysPlainText() {

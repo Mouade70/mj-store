@@ -35,6 +35,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import com.orion.store.Lang
 import com.orion.store.findActivity
@@ -56,22 +61,29 @@ fun MjSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val s = vm.s
     var cacheBytes by remember { mutableStateOf(dirSize(ctx.cacheDir)) }
+    val layout = LocalMjLayout.current
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(bottom = MjBottomPadding),
+        contentPadding = PaddingValues(bottom = layout.bottomPadding),
     ) {
         item {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = Mj.Margin, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = Mj.Space8, vertical = Mj.Space8),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(c.card)
-                        .border(0.5.dp, c.hairline, CircleShape).pressScale(onBack),
+                    Modifier.size(Mj.TouchTarget).pressScale(label = "Back", onClick = onBack),
                     contentAlignment = Alignment.Center,
-                ) { Icon(MjIcons.ChevronBack, "Back", tint = c.ink, modifier = Modifier.size(20.dp)) }
-                Spacer(Modifier.width(14.dp))
-                Text("Settings", color = c.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                ) {
+                    Box(
+                        Modifier.size(Mj.ArtXs).clip(CircleShape).background(c.card)
+                            .border(0.5.dp, c.hairline, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(MjIcons.ChevronBack, null, tint = c.ink, modifier = Modifier.size(Mj.IconSize)) }
+                }
+                Spacer(Modifier.width(Mj.Space8))
+                Text("Settings", color = c.ink, fontSize = Mj.TextTitle, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() })
             }
         }
         item { SectionHeader("Appearance") }
@@ -80,11 +92,11 @@ fun MjSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ChoiceRow("Theme", listOf("light" to "Light", "dark" to "Dark", "system" to "System"), s.theme) {
                     vm.set { st -> st.copy(theme = it) }
                 }
-                HairlineDivider(16.dp)
+                HairlineDivider(Mj.Space16)
                 ToggleRow("Dynamic color", "Material You colors from your wallpaper", s.materialYouEnabled) {
                     vm.set { st -> st.copy(materialYouEnabled = it) }
                 }
-                HairlineDivider(16.dp)
+                HairlineDivider(Mj.Space16)
                 val lang = Lang.tag(ctx)
                 ChoiceRow(
                     "Language",
@@ -103,16 +115,16 @@ fun MjSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ToggleRow("Wi-Fi only", "Downloads wait for Wi-Fi", s.wifiOnly) {
                     vm.set { st -> st.copy(wifiOnly = it) }
                 }
-                HairlineDivider(16.dp)
+                HairlineDivider(Mj.Space16)
                 ToggleRow("Auto-update apps", "Update installed apps automatically", s.autoUpdateEnabled) {
                     vm.set { st -> st.copy(autoUpdateEnabled = it) }
                 }
-                HairlineDivider(16.dp)
+                HairlineDivider(Mj.Space16)
                 ToggleRow("MJ Store beta channel", "OTA also offers pre-releases", s.storeBeta) {
                     vm.set { st -> st.copy(storeBeta = it) }
                     vm.checkMjUpdate(manual = true)
                 }
-                HairlineDivider(16.dp)
+                HairlineDivider(Mj.Space16)
                 ChoiceRow(
                     "Install method",
                     listOf(
@@ -136,7 +148,11 @@ fun MjSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         item { SectionHeader("Notifications") }
         item {
             SettingsCard {
-                ToggleRow("Notifications", "Download and update alerts", s.mjNotifications) {
+                ToggleRow(
+                    "Notifications",
+                    "Ready-to-install and update alerts (download progress always shows)",
+                    s.mjNotifications,
+                ) {
                     vm.set { st -> st.copy(mjNotifications = it) }
                 }
             }
@@ -144,13 +160,30 @@ fun MjSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         item { SectionHeader("Catalog Sources", "Extra app sources, merged and de-duplicated") }
         item {
             SettingsCard {
-                SourceRow(vm, "guardian", "Guardian Project", "Privacy and security apps · 15 apps")
-                HairlineDivider(16.dp)
-                SourceRow(vm, "microg", "microG", "microG Services and Companion · 3 apps")
-                HairlineDivider(16.dp)
-                SourceRow(vm, "izzy", "IzzyOnDroid", "1,406 apps · large index, loads on Wi-Fi best")
-                HairlineDivider(16.dp)
-                NavRow("Refresh catalog", "Reload every enabled source") { vm.loadApps(true); MjExtraApps.refresh(vm, force = true) }
+                SourceRow(vm, "guardian", "Guardian Project", "Privacy and security apps")
+                HairlineDivider(Mj.Space16)
+                SourceRow(vm, "microg", "microG", "microG Services and Companion")
+                HairlineDivider(Mj.Space16)
+                SourceRow(vm, "bitwarden", "Bitwarden", "Password manager · official build, no push sync")
+                HairlineDivider(Mj.Space16)
+                SourceRow(vm, "briar", "Briar", "Briar messenger and Mailbox · official builds")
+                HairlineDivider(Mj.Space16)
+                SourceRow(vm, "newpipe", "NewPipe", "Faster updates direct from Team NewPipe")
+                HairlineDivider(Mj.Space16)
+                SourceRow(vm, "molly", "Molly", "Hardened Signal fork (FOSS build)")
+                HairlineDivider(Mj.Space16)
+                SourceRow(vm, "kde", "KDE", "KDE apps · per-architecture builds, off by default")
+                HairlineDivider(Mj.Space16)
+                SourceRow(vm, "simplex", "SimpleX", "SimpleX Chat beta builds · off by default")
+                HairlineDivider(Mj.Space16)
+                SourceRow(vm, "izzy", "IzzyOnDroid", "Large index · loads on Wi-Fi best")
+                HairlineDivider(Mj.Space16)
+                SourceRow(vm, "fdroid", "F-Droid", "Thousands of free apps · very large index, Wi-Fi recommended")
+                HairlineDivider(Mj.Space16)
+                NavRow(
+                    "Refresh catalog",
+                    if (MjExtraApps.loading) "Reloading sources…" else "Reload every enabled source",
+                ) { vm.loadApps(true); MjExtraApps.refresh(vm, force = true) }
             }
         }
         item { SectionHeader("Storage") }
@@ -178,11 +211,11 @@ fun MjSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ) {
                     if (vm.otaRelease != null) vm.startMjOta() else vm.checkMjUpdate(manual = true)
                 }
-                HairlineDivider(16.dp)
+                HairlineDivider(Mj.Space16)
                 NavRow("Source code", "github.com/Mouade70/mj-store") {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Defaults.MJ_REPO_URL)))
                 }
-                HairlineDivider(16.dp)
+                HairlineDivider(Mj.Space16)
                 NavRow("Report a problem", "Open an issue on GitHub") {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Defaults.MJ_ISSUES_URL)))
                 }
@@ -190,8 +223,8 @@ fun MjSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             Text(
                 "MJ Store ${com.orion.store.BuildConfig.VERSION_NAME} · Free and open source under GPL-3.0. " +
                     "Typography: Inter (OFL) tuned to SF Pro metrics — Apple fonts can't ship in an Android APK.",
-                color = c.secondary, fontSize = 12.sp, lineHeight = 16.sp,
-                modifier = Modifier.padding(horizontal = Mj.Margin).padding(top = 14.dp),
+                color = c.secondary, fontSize = Mj.TextFootnote, lineHeight = 18.sp,
+                modifier = Modifier.padding(horizontal = Mj.Margin).padding(top = Mj.Space12),
             )
         }
     }
@@ -199,7 +232,9 @@ fun MjSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun SourceRow(vm: MainViewModel, id: String, title: String, subtitle: String) {
-    ToggleRow(title, subtitle, id in vm.s.mjSources) { on ->
+    val enabled = id in vm.s.mjSources
+    val status = MjExtraApps.healthOf(id, enabled).label()
+    ToggleRow(title, "$subtitle\n$status", enabled) { on ->
         vm.set { it.copy(mjSources = if (on) it.mjSources + id else it.mjSources - id) }
         MjExtraApps.refresh(vm, force = true)
     }
@@ -219,15 +254,18 @@ private fun SettingsCard(content: @Composable () -> Unit) {
 private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = LocalMj.current
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch) { onChange(it) }
+            .padding(horizontal = Mj.Space16, vertical = Mj.Space8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = c.ink, fontSize = 16.sp)
-            Text(subtitle, color = c.secondary, fontSize = 13.sp, lineHeight = 17.sp)
+            Text(title, color = c.ink, fontSize = Mj.TextBody)
+            Text(subtitle, color = c.secondary, fontSize = Mj.TextCaption, lineHeight = 18.sp)
         }
+        // Visual only: the row owns the switch semantics + 48dp target.
         Switch(
-            checked = checked, onCheckedChange = onChange,
+            checked = checked, onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White, checkedTrackColor = Mj.Red,
                 uncheckedThumbColor = Color.White, uncheckedTrackColor = c.cardAlt,
@@ -245,21 +283,27 @@ private fun ChoiceRow(
     onPick: (String) -> Unit,
 ) {
     val c = LocalMj.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(title, color = c.ink, fontSize = 16.sp)
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Mj.Space16, vertical = Mj.Space12)) {
+        Text(title, color = c.ink, fontSize = Mj.TextBody)
+        Spacer(Modifier.height(Mj.Space8))
+        Row(horizontalArrangement = Arrangement.spacedBy(Mj.Space8)) {
             options.forEach { (value, label) ->
                 val sel = value == selected
                 Box(
-                    Modifier.clip(CircleShape).background(if (sel) c.pillBg else c.chipBg)
-                        .pressScale { onPick(value) }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.height(Mj.TouchTarget)
+                        .pressScale(label = "$title: $label", role = Role.RadioButton,
+                            selected = sel) { onPick(value) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        color = if (sel) (if (c.dark) Color.Black else Color.White) else c.ink,
-                    )
+                    Box(
+                        Modifier.clip(CircleShape).background(if (sel) c.pillBg else c.chipBg)
+                            .padding(horizontal = Mj.Space16, vertical = Mj.Space8),
+                    ) {
+                        Text(
+                            label, fontSize = Mj.TextCaption, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            color = if (sel) (if (c.dark) Color.Black else Color.White) else c.ink,
+                        )
+                    }
                 }
             }
         }
@@ -270,14 +314,16 @@ private fun ChoiceRow(
 private fun NavRow(title: String, subtitle: String?, onClick: () -> Unit) {
     val c = LocalMj.current
     Row(
-        Modifier.fillMaxWidth().pressScale(onClick).padding(horizontal = 16.dp, vertical = 13.dp),
+        Modifier.fillMaxWidth()
+            .pressScale(label = if (subtitle != null) "$title, $subtitle" else title, onClick = onClick)
+            .padding(horizontal = Mj.Space16, vertical = Mj.Space12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = c.ink, fontSize = 16.sp)
-            if (subtitle != null) Text(subtitle, color = c.secondary, fontSize = 13.sp, lineHeight = 17.sp)
+            Text(title, color = c.ink, fontSize = Mj.TextBody)
+            if (subtitle != null) Text(subtitle, color = c.secondary, fontSize = Mj.TextCaption, lineHeight = 18.sp)
         }
-        Icon(MjIcons.ChevronNext, null, tint = c.tertiary, modifier = Modifier.size(18.dp))
+        Icon(MjIcons.ChevronNext, null, tint = c.tertiary, modifier = Modifier.size(Mj.IconSizeSmall))
     }
 }
 

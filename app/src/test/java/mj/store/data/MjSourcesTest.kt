@@ -149,6 +149,42 @@ class MjSourcesTest {
         assertEquals(existing + parsed.drop(1), MjSources.merge(existing, parsed))
     }
 
+    @Test fun resolveIsHttpsOnly() {
+        // http:// file names are upgraded, other schemes and protocol-relative
+        // names are demoted to repo-relative paths, metadata links drop
+        // non-HTTPS schemes entirely.
+        val hostile = """
+        {"packages":{
+          "org.example.http":{"metadata":{"name":{"en-US":"Http"},
+              "sourceCode":"http://example.org/src","webSite":"javascript:alert(1)"},
+            "versions":{"h":{"added":1735689600000,
+              "file":{"name":"http://cdn.example.org/http_1.apk","size":10},
+              "manifest":{"versionName":"1","versionCode":1}}}},
+          "org.example.file":{"metadata":{"name":{"en-US":"File"}},
+            "versions":{"h":{"added":1735689600000,
+              "file":{"name":"file:///etc/passwd.apk","size":10},
+              "manifest":{"versionName":"1","versionCode":1}}}},
+          "org.example.proto":{"metadata":{"name":{"en-US":"Proto"}},
+            "versions":{"h":{"added":1735689600000,
+              "file":{"name":"//evil.example.org/proto_1.apk","size":10},
+              "manifest":{"versionName":"1","versionCode":1}}}}
+        }}
+        """.trimIndent()
+        val apps = MjSources.parseIndex(hostile, MjSources.GUARDIAN).associateBy { it.packageName }
+        assertEquals("https://cdn.example.org/http_1.apk", apps["org.example.http"]!!.downloadUrl)
+        assertEquals("https://example.org/src", apps["org.example.http"]!!.repoUrl)
+        assertNull(apps["org.example.http"]!!.officialSite)
+        assertEquals(
+            "https://guardianproject.info/fdroid/repo/etc/passwd.apk",
+            apps["org.example.file"]!!.downloadUrl,
+        )
+        assertEquals(
+            "https://guardianproject.info/fdroid/repo/evil.example.org/proto_1.apk",
+            apps["org.example.proto"]!!.downloadUrl,
+        )
+        assertTrue(apps.values.all { it.downloadUrl.startsWith("https://") })
+    }
+
     @Test fun sourcesAreTheThreeVerifiedRepos() {
         assertEquals(listOf("guardian", "microg", "izzy"), MjSources.ALL.map { it.id })
         assertEquals("https://guardianproject.info/fdroid/repo/index-v2.json", MjSources.GUARDIAN.indexUrl)

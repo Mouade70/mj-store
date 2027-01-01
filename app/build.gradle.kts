@@ -15,8 +15,8 @@ android {
         applicationId = "app.mjstore.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "4.0.0"
+        versionCode = 10
+        versionName = "5.0.0"
         // Include x86_64 alongside ARM ABIs for Waydroid, Chromebooks, and x86_64 Android devices
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
@@ -47,8 +47,6 @@ android {
         // MJ Store ships as a GitHub download, so the download size wins over install-time extraction of the .so files
         jniLibs.useLegacyPackaging = true
         // BouncyCastle data for algorithms Orion never touches (post-quantum Picnic tables, PKIX reviewer messages)
-        // The on-device AI engine (about 10 MB) downloads the first time someone picks an on-device model, so it never ships in the APK
-        jniLibs.excludes += listOf("lib/arm64-v8a/liblitertlm_jni.so", "lib/x86_64/liblitertlm_jni.so")
         resources.excludes += listOf("org/bouncycastle/pqc/**", "org/bouncycastle/x509/CertPathReviewerMessages*", "org/bouncycastle/pkix/CertPathReviewerMessages*")
     }
     testOptions.unitTests.isIncludeAndroidResources = true
@@ -85,8 +83,6 @@ dependencies {
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
     implementation("org.conscrypt:conscrypt-android:2.7.0")
-    // Orion AI on-device models (LiteRT-LM)
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
     implementation("androidx.fragment:fragment:1.8.9")
     testImplementation("junit:junit:4.13.2")
     // Screenshot harness (ShotsTest): ./gradlew :app:testDebugUnitTest --tests "*ShotsTest*" -Pshots

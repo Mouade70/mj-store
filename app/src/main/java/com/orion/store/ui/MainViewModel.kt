@@ -243,7 +243,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var fChangelog by mutableStateOf(""); var fChangelogLoading by mutableStateOf(false)
     var searchFocusTick by mutableIntStateOf(0); var orbitAddRequest by mutableIntStateOf(0)
     var dockSearchOpen by mutableStateOf(false)
-    var fResult by mutableStateOf<VtResult?>(null); var storeUpdateAvailable by mutableStateOf(false)
+    var storeUpdateAvailable by mutableStateOf(false)
     // MJ Store OTA (real, GitHub Releases of Mouade70/mj-store only) — see mj.store.ota.MjOta
     var otaRelease by mutableStateOf<mj.store.ota.OtaRelease?>(null)
     var otaStatus by mutableStateOf("idle") // idle|checking|available|downloading|verifying|ready|installing|uptodate|error
@@ -251,8 +251,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var otaDismissed by mutableStateOf(false)
     private var otaJob: Job? = null
     var forcedTest by mutableStateOf<String?>(null)
-    val forcedVt = VtScan(tracker, "__orion_store_self_update__", ctx.getString(R.string.vm_orion_store), app.packageName, s.virusTotalApiKey)
-    private var forcedUrl = ""; private var forcedMetaVersion = ""; private var pendingScanAfterKey = false; private var forcedJob: Job? = null; private var forcedMetaJob: Job? = null; private var forcedMobileApproved = false
+    private var forcedUrl = ""; private var forcedMetaVersion = ""; private var forcedJob: Job? = null; private var forcedMetaJob: Job? = null; private var forcedMobileApproved = false
 
     private val expectations = mutableMapOf<String, InstallExpectation>()
     private val reconcileMutex = kotlinx.coroutines.sync.Mutex()
@@ -382,9 +381,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
-        // 2.0: carry the web build's profile, badges and settings over, once. The flag is written before the read starts, so a
-        // throwaway WebView that gets reaped mid-flight cannot leave every later cold start re-running the carry-over.
-        if (!s.webMigrated) { set { it.copy(webMigrated = true) }; WebMigration.read(ctx, ::migrateWeb) }
+        // v5: seed the new light catalog sources (Bitwarden, Briar, NewPipe, Molly) once for
+        // existing installs, whose persisted set predates their toggles. The seen flag makes
+        // this one-time: turning one off afterwards sticks. Heavy/per-ABI sources stay off.
+        if (flag("mjSourcesV5") == null) set { st ->
+            st.copy(
+                mjSources = st.mjSources + mj.store.data.MjExtraSources.RECOMMENDED_DEFAULT_IDS,
+                seenFlags = st.seenFlags + "mjSourcesV5=seeded",
+            )
+        }
         // Keep the on-disk caches honest across updates: an older build's caches are dropped once, and oversized HTTP/image
         // caches are trimmed, so nobody has to clear Orion's cache by hand to get a fresh, fast install.
         viewModelScope.launch(Dispatchers.IO) {
@@ -617,14 +622,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        // Direct upstream sync when global Orbit pre-release flag toggles (Settings or Quick Tile)
-        viewModelScope.launch {
-            settings.map { it.orbitIncludePre }.distinctUntilChanged().drop(1).collect {
-                orbitResolvedInSession.clear()
-                orbitPreCheckedInSession.clear()
-                if (d.orbit.isNotEmpty()) orbitRefresh(force = true)
-            }
-        }
+        // v5: no Orbit upstream sync on settings changes (orphan engine, no MJ surface).
         // Direct upstream sync when Orion Library pre-release settings change
         viewModelScope.launch {
             settings.map { it.includePreReleases to it.stableOnly }.distinctUntilChanged().drop(1).collect { (_, stable) ->
@@ -647,17 +645,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        // Stagger background sync & ETag cache hydration so the first 3-5s of cold launch stays free for frames & touch.
-        // The heavy resolvers (bucket prefetch, Relay catalog, Orbit/Library upstream re-check) start after the first screen
-        // and initial gestures settle.
+        // v5 orphan-engine stop: no background Orbit refresh/backfill and no Relay
+        // (Shizu) sync on launch — MJ Store's catalog is the main catalog plus the
+        // Settings extra sources. The upstream disk cache still hydrates locally
+        // (no network) because catalog release resolution joins on it.
         upstreamCacheReady = viewModelScope.launch(Dispatchers.IO) { Orbit.initUpstreamCache(app.filesDir) }
-        viewModelScope.launch { delay(3800); maybeRefreshOrbit(minAgeMs = 5 * 60_000L) }
-        viewModelScope.launch { delay(4500); backfillOrbitPackages() }
         popups()
         viewModelScope.launch { delay(1500); checkMjUpdate(manual = false) }
         loadApps(false)
         startup()
-        viewModelScope.launch { delay(4200); ensureShizuLoaded(fromBackground = true) }
         // A load that never finishes (no network, no disk cache) must not leave the update list empty forever.
         viewModelScope.launch { delay(12_000); updatesArmedFlow.value = true }
         ContextCompat.registerReceiver(
@@ -739,19 +735,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (del.isEmpty()) return@launch
         val n = del.count { (id, e) -> purgeApk(id, e.fileName) }
         if (n > 0) queue { toast(ctx.getString(R.string.vm_janitor_cleaned_files, n)) }
-    }
-
-    private fun migrateWeb(st: String?, dt: String?) {
-        val keep = s
-        val imported: Settings? = null // MJ v2: Orion web migration removed
-        // forcedStoreUpdate points at a web-era APK; the welcome flag belongs to this build
-        set { (imported ?: it).copy(webMigrated = true, seenNativeWelcome = it.seenNativeWelcome, forcedStoreUpdate = it.forcedStoreUpdate) }
-        dt?.let { runCatching { json.parseToJsonElement(it).jsonObject["state"]?.jsonObject }.getOrNull() }?.let { d ->
-            val fav = runCatching { json.decodeFromJsonElement<List<String>>(d["favorites"]!!) }.getOrNull()
-            val lib = runCatching { json.decodeFromJsonElement<Map<String, LibraryEntry>>(d["appLibrary"]!!) }.getOrNull()
-            upd { it.copy(favorites = fav ?: it.favorites, appLibrary = lib.orEmpty() + it.appLibrary) }
-        }
-        migratedFromWeb = imported != null
     }
 
     // Automatic popups (welcome, background update report, notice, Try New UI, tour, announcement, toasts) take turns:
@@ -885,9 +868,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // The coach replaces the passive dialog: it points at the dock and ends only when the user actually switches.
         if (shouldShowDoubleDockGuide(s) && onboarding.tryConsume()) takeTurn { dockCoach = true }
         autoReportTurn()
-        // Offered once by itself; after that the header shield opens it
-        refreshVerifier()
-        if (flag("verifier") == null && verifierState == Verifier.State.ACTIVE && onboarding.tryConsume()) takeTurn { openVerifier() }
+        // v5: the sideloading-verifier popup no longer runs in the background
+        // (no MJ Store surface opens it); refreshVerifier/openVerifier stay
+        // callable but nothing launches them unprompted.
         withTimeoutOrNull(15_000) { while (loading || config == null) delay(300) }
         config?.notice?.takeIf { it.show && it.id != flag("notice") }?.let { takeTurn { open(Overlay.NOTICE) } }
         if (d.apps.isNotEmpty() && !s.hasSeenModernUITutorial && s.storeLayout == "classic" && onboarding.tryConsume()) takeTurn { tour = false; open(Overlay.TUTORIAL) }
@@ -1014,9 +997,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Always re-read the package list: an install completed while the app was in the background is exactly the case
         // where a stale "not installed" state used to stick.
         refreshInstalledNow()
-        if (startupReady) maybeRefreshOrbit(minAgeMs = 5 * 60_000L)
-        announceQuest(); cloudBackup(); reportAutoUpdates(); leaderboardSync()
-        refreshVerifier() // the user may have flipped it in system Settings meanwhile
+        // v5: no Orbit refresh, verifier re-check (which could silently re-run
+        // privileged commands) or quest notification on resume.
+        cloudBackup(); reportAutoUpdates(); leaderboardSync()
     }
 
     /** What the background updater did while Orion was closed: a quiet toast when all went well, a report when something needs the user. */
@@ -1066,7 +1049,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (manual) {
             if (refreshing) return@launch
             refreshing = true; haptic(H.LIGHT); forceWarmAfterManualRefresh = true; resolvedInSession.clear(); libraryUpstreamResolved.clear(); upstreamRepoChecked.clear(); upstreamRepoResults.clear(); liveRepoKeys.clear(); orbitPreCheckedInSession.clear(); repo.invalidateBuckets()
-            if (d.orbit.isNotEmpty()) orbitRefresh()
+            // v5: manual catalog refresh no longer refreshes Orbit entries.
         }
         if (d.apps.isEmpty()) loading = true
         val gen = ++loadGen; val st = s; var primary = false
@@ -1600,7 +1583,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearConfigState() {
         if (fStatus in FORCED_GUARD) return
-        config = null; storeUpdateAvailable = false; forcedUrl = ""; forcedMobileApproved = false; fStatus = "inactive"; fText = ""; fExportPath = ""; fResult = null; clearSnap()
+        config = null; storeUpdateAvailable = false; forcedUrl = ""; forcedMobileApproved = false; fStatus = "inactive"; fText = ""; fExportPath = ""; clearSnap()
     }
 
     /** Opt in or out of MJ Store's own pre-releases, and re-check immediately so the answer is visible at once. */
@@ -1871,7 +1854,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             fText = ctx.getString(R.string.vm_forced_mobile_confirm_this)
             return
         }
-        fError = ""; fProgress = 0; fResult = null
+        fError = ""; fProgress = 0;
         snap { it.copy(status = "downloading", downloadCompleted = false) }
         fStatus = "downloading"; fText = ctx.getString(R.string.vm_retrying_download); forcedDownload()
     }
@@ -1906,36 +1889,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) { fError = e.message ?: ctx.getString(R.string.vm_export_failed_try_again) }
     }
 
-    fun forcedScan(key: String = s.virusTotalApiKey) {
-        if (key.isBlank()) { pendingScanAfterKey = true; fStatus = "byok_required"; fText = ctx.getString(R.string.vm_add_your_virustotal_api_key_below); return }
-        pendingScanAfterKey = false
-        val sn = forcedSnapshot()
-        val target = if (sn?.downloadCompleted == true) ScanTarget(ScanTargetType.DOWNLOADED_APK, ctx.getString(R.string.vm_downloaded_update), sn.downloadFileName) else ScanTarget(ScanTargetType.REMOTE_APK, ctx.getString(R.string.vm_update_package), forcedUrl)
-        fStatus = "scanning"; fText = ctx.getString(R.string.vm_scanning_the_apk_with_virustotal); fError = ""
-        viewModelScope.launch {
-            val r = forcedVt.start(target, key, ::hapticStr)
-            if (r != null) { fResult = r; fStatus = "scan_complete"; fText = ctx.getString(R.string.vm_scan_complete_install_whenever_you_are); snap { it.copy(status = "scan_complete") } }
-            else { fStatus = "ready_to_scan_or_install"; fError = forcedVt.error.ifEmpty { ctx.getString(R.string.vm_scan_failed_try_again) } }
-        }
-    }
-
-    fun forcedSaveKey(key: String) {
-        val k = key.trim(); if (k.isEmpty()) return
-        set { it.copy(virusTotalApiKey = k) }
-        if (fStatus == "byok_required" || pendingScanAfterKey) forcedScan(k)
-    }
-
-    fun forcedByok() = openSettings("network")
-    fun forcedReport() = (fResult ?: forcedVt.result)?.permalink?.let(tracker::open)
-    fun forcedBypass() { fBypassed = true; fStatus = "inactive"; fText = ""; fResult = null }
+    fun forcedBypass() { fBypassed = true; fStatus = "inactive"; fText = ""; }
     fun postponeStoreUpdate(days: Int = STORE_UPDATE_SNOOZE_DAYS) {
         if (!canPostponeStoreUpdate(STORE_VERSION, config?.minStoreVersion, s.postponedStoreUpdateFromVersion)) return
         set { it.copy(postponedStoreUpdateUntil = now() + days * Xp.DAY_MS, postponedStoreUpdateFromVersion = STORE_VERSION) }
-        fBypassed = true; fStatus = "inactive"; fText = ""; fResult = null
+        fBypassed = true; fStatus = "inactive"; fText = "";
         toast(ctx.getString(R.string.gate_postponed_toast, days))
     }
 
-    val forcedBlocking get() = (fStatus != "inactive" || fResult != null || forcedVt.view == VtView.RESULTS || s.forcedStoreUpdate?.status == "scan_complete") && !fBypassed
+    // v5: VirusTotal scan removed; a downloaded forced update is simply ready to install.
+    val forcedBlocking get() = fStatus != "inactive" && !fBypassed
     // endregion
 
     // region downloads
@@ -2151,6 +2114,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun notifyReady(app: AppItem, file: String) = runCatching {
+        // Settings → Notifications gates ready/update alerts. The foreground
+        // download-progress notification is separate (Android requires it).
+        if (!s.mjNotifications) return@runCatching
         val i = Intent(ctx, OrionActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("appId", app.id).putExtra("fileName", file)
         NotificationManagerCompat.from(ctx).notify(app.id.hashCode(), NotificationCompat.Builder(ctx, "orion_updates").setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(ctx.getString(R.string.vm_download_complete_2)).setContentText(ctx.getString(R.string.vm_is_ready_to_install_2, app.name)).setAutoCancel(true)
@@ -2159,23 +2125,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Drops the "ready to install" reminder for [appId]. A finished install must not leave the notification behind in the shade. */
     private fun clearReadyNotification(appId: String) = runCatching { NotificationManagerCompat.from(ctx).cancel(appId.hashCode()) }
-
-    /** Pilots who already beat Chapter 1 hear once that Chapter 2 is out; everyone else walks into it from the sheet. */
-    private fun announceQuest() {
-        val ch = questChapter(s.adWatchCount); if (ch <= s.questChapterSeen) return
-        set { it.copy(questChapterSeen = ch) }
-        val nm = NotificationManagerCompat.from(ctx)
-        if (!nm.areNotificationsEnabled()) { queue { toast(ctx.getString(R.string.vm_new_mission_chapter_2_the_forkening), 8000, ctx.getString(R.string.vm_play)) { open(Overlay.AD_DONATION) } }; return }
-        nm.createNotificationChannel(NotificationChannelCompat.Builder("orion_quest", NotificationManagerCompat.IMPORTANCE_DEFAULT).setName(ctx.getString(R.string.vm_fuel_the_code_missions)).build())
-        val i = Intent(ctx, OrionActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("open", "quest")
-        runCatching {
-            nm.notify(7320, NotificationCompat.Builder(ctx, "orion_quest").setSmallIcon(com.orion.store.R.drawable.ic_launcher_monochrome)
-                .setContentTitle(ctx.getString(R.string.vm_new_mission_unlocked_the_forkening)).setAutoCancel(true)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(ctx.getString(R.string.vm_entropy_s_last_breath_split_orion)))
-                .setContentText(ctx.getString(R.string.vm_chapter_2_of_fuel_the_code))
-                .setContentIntent(PendingIntent.getActivity(ctx, 7320, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
-        }
-    }
 
     fun onNotificationIntent(i: Intent?) {
         if (i?.getStringExtra("open") == "quest") { i.removeExtra("open"); open(Overlay.AD_DONATION); return }

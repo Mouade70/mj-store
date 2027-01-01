@@ -12,7 +12,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,19 +153,19 @@ class MjInstallActivity : ComponentActivity() {
     private fun Sheet() {
         val c = LocalMj.current
         Box(
-            Modifier.fillMaxSize().background(c.canvas).padding(28.dp),
+            Modifier.fillMaxSize().background(c.canvas).padding(Mj.Space32),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 when (val s = step) {
                     Step.Reading -> {
                         CircularProgressIndicator(color = Mj.Red)
-                        Spacer(Modifier.height(16.dp))
-                        Text("Reading package…", color = c.secondary, fontSize = 15.sp)
+                        Spacer(Modifier.height(Mj.Space16))
+                        Text("Reading package…", color = c.secondary, fontSize = Mj.TextBody)
                     }
                     is Step.Ready -> ApkHeader(s.apk, "Install with MJ Store") {
                         PillButton("Install", Mj.Red, Color.White) { install(s.apk) }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(Mj.Space12))
                         PillButton("Cancel", c.getBg, c.ink) { s.apk.file.delete(); finish() }
                     }
                     is Step.Installing -> ApkHeader(s.apk, "Installing…") {
@@ -176,10 +175,10 @@ class MjInstallActivity : ComponentActivity() {
                         PillButton("Done", Mj.Red, Color.White) { finish() }
                     }
                     is Step.Failed -> {
-                        Text("Couldn't install", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text(s.message, color = c.secondary, fontSize = 15.sp, textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(20.dp))
+                        Text("Couldn't install", color = c.ink, fontSize = Mj.TextSection, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(Mj.Space8))
+                        Text(s.message, color = c.secondary, fontSize = Mj.TextBody, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(Mj.Space20))
                         PillButton("Close", c.getBg, c.ink) { finish() }
                     }
                 }
@@ -192,29 +191,29 @@ class MjInstallActivity : ComponentActivity() {
         val c = LocalMj.current
         if (apk.icon != null) {
             Image(apk.icon.asImageBitmap(), apk.label,
-                Modifier.size(92.dp).clip(RoundedCornerShape(24.dp)))
+                Modifier.size(92.dp).clip(RoundedCornerShape(Mj.RadiusXl)))
         } else {
-            Box(Modifier.size(92.dp).clip(RoundedCornerShape(24.dp)).background(c.cardAlt),
+            Box(Modifier.size(92.dp).clip(RoundedCornerShape(Mj.RadiusXl)).background(c.cardAlt),
                 contentAlignment = Alignment.Center) {
-                Text(apk.label.take(1).uppercase(), color = c.secondary, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                Text(apk.label.take(1).uppercase(), color = c.secondary, fontSize = Mj.TextDisplay, fontWeight = FontWeight.Bold)
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Text(apk.label, color = c.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(4.dp))
-        Text("${apk.pkg} · ${apk.version}", color = c.secondary, fontSize = 13.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        Text(title, color = c.secondary, fontSize = 15.sp)
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(Mj.Space20))
+        Text(apk.label, color = c.ink, fontSize = Mj.TextSection, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(Mj.Space4))
+        Text("${apk.pkg} · ${apk.version}", color = c.secondary, fontSize = Mj.TextCaption, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(Mj.Space8))
+        Text(title, color = c.secondary, fontSize = Mj.TextBody)
+        Spacer(Modifier.height(Mj.Space24))
         actions()
     }
 
     @androidx.compose.runtime.Composable
     private fun PillButton(label: String, bg: Color, fg: Color, onClick: () -> Unit) {
         Box(
-            Modifier.fillMaxWidth().clip(CircleShape).background(bg).clickable { onClick() }
-                .padding(vertical = 14.dp),
+            Modifier.fillMaxWidth().height(Mj.TouchTarget).clip(CircleShape).background(bg)
+                .pressScale(label = label, onClick = onClick),
             contentAlignment = Alignment.Center,
-        ) { Text(label, color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        ) { Text(label, color = fg, fontSize = Mj.TextBody, fontWeight = FontWeight.Bold) }
     }
 }

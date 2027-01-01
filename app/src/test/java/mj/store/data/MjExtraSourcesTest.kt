@@ -41,6 +41,24 @@ class MjExtraSourcesTest {
         assertTrue("kde" !in MjExtraSources.RECOMMENDED_DEFAULT_IDS)
     }
 
+    @Test fun defaultsAreLightOnHeavyAndPerAbiOff() {
+        assertEquals(
+            setOf("guardian", "microg", "bitwarden", "briar", "newpipe", "molly"),
+            MjExtraSources.DEFAULT_ENABLED_IDS,
+        )
+        for (off in listOf("fdroid", "izzy", "kde", "simplex")) {
+            assertTrue(off, off !in MjExtraSources.DEFAULT_ENABLED_IDS)
+        }
+        // Merge priority: official project repos before the big aggregators.
+        assertEquals(
+            listOf("guardian", "microg", "bitwarden", "briar", "newpipe", "molly", "kde", "simplex", "izzy", "fdroid"),
+            MjExtraSources.ORDERED.map { it.id },
+        )
+        assertTrue(MjExtraSources.isLargeIndex("fdroid"))
+        assertTrue(MjExtraSources.isLargeIndex("izzy"))
+        assertTrue(!MjExtraSources.isLargeIndex("bitwarden"))
+    }
+
     @Test fun knownByIdCoversOldAndNew() {
         assertEquals(MjSources.GUARDIAN, MjExtraSources.knownById("guardian"))
         assertEquals(MjExtraSources.BITWARDEN.source, MjExtraSources.knownById("bitwarden"))

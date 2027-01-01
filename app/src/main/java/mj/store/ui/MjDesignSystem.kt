@@ -33,6 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
@@ -77,7 +81,8 @@ fun MjAnimatedLogo(size: Dp = 96.dp, loop: Boolean = true) {
         isPlaying = composition != null,
     )
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.28f))
+        Modifier.size(size).clearAndSetSemantics { contentDescription = "MJ Store" }
+            .clip(RoundedCornerShape(size * 0.28f))
             .background(Brush.linearGradient(listOf(Color(0xFF0A0A0C), Color(0xFF1C1C22)))),
         contentAlignment = Alignment.Center,
     ) {
@@ -101,18 +106,18 @@ fun MjLoadingState(title: String = "Loading the catalog…") {
         label = "x",
     )
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = Mj.Margin, vertical = 48.dp),
+        Modifier.fillMaxWidth().padding(horizontal = Mj.Margin, vertical = Mj.Space40),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         MjAnimatedLogo(88.dp)
-        Spacer(Modifier.height(20.dp))
-        Text(title, color = c.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text("MJ Store", color = c.secondary, fontSize = 14.sp)
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(Mj.Space20))
+        Text(title, color = c.ink, fontSize = Mj.TextSubhead, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(Mj.Space8))
+        Text("MJ Store", color = c.secondary, fontSize = Mj.TextBody)
+        Spacer(Modifier.height(Mj.Space32))
         repeat(4) { i ->
             Box(
-                Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(18.dp))
+                Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(Mj.RadiusM))
                     .background(c.card)
             ) {
                 Box(
@@ -125,7 +130,7 @@ fun MjLoadingState(title: String = "Loading the catalog…") {
                         )
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Mj.Space12))
         }
     }
 }
@@ -134,16 +139,16 @@ fun MjLoadingState(title: String = "Loading the catalog…") {
 fun MjEmptyState(title: String, body: String, action: String? = null, onAction: (() -> Unit)? = null) {
     val c = LocalMj.current
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 48.dp),
+        Modifier.fillMaxWidth().padding(horizontal = Mj.Space40, vertical = Mj.Space40),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         MjAnimatedLogo(76.dp)
-        Spacer(Modifier.height(18.dp))
-        Text(title, color = c.ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        Text(body, color = c.secondary, fontSize = 15.sp, textAlign = TextAlign.Center, lineHeight = 21.sp)
+        Spacer(Modifier.height(Mj.Space20))
+        Text(title, color = c.ink, fontSize = Mj.TextSection, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+        Spacer(Modifier.height(Mj.Space8))
+        Text(body, color = c.secondary, fontSize = Mj.TextBody, textAlign = TextAlign.Center, lineHeight = 21.sp)
         if (action != null && onAction != null) {
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(Mj.Space20))
             MjPrimaryButton(action, onAction)
         }
     }
@@ -152,12 +157,12 @@ fun MjEmptyState(title: String, body: String, action: String? = null, onAction: 
 @Composable
 fun MjPrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier.clip(CircleShape)
+        modifier.height(Mj.TouchTarget).clip(CircleShape)
             .background(Brush.horizontalGradient(listOf(Mj.Red, Color(0xFFFF3B47))))
-            .pressScale(onClick)
-            .padding(horizontal = 30.dp, vertical = 13.dp),
+            .pressScale(label = label, onClick = onClick)
+            .padding(horizontal = Mj.Space32),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+    ) { Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = Mj.TextBody) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -168,10 +173,10 @@ fun MjSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = c.card,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = Mj.RadiusSheet, topEnd = Mj.RadiusSheet),
         dragHandle = {
             Box(
-                Modifier.padding(top = 10.dp).size(width = 40.dp, height = 5.dp)
+                Modifier.padding(top = Mj.Space12).size(width = Mj.ArtXs, height = 5.dp)
                     .clip(CircleShape).background(c.tertiary.copy(alpha = .55f))
             )
         },
@@ -184,21 +189,21 @@ fun MjOnboarding(onDone: () -> Unit) {
     val c = LocalMj.current
     MjSheet(onDismiss = onDone) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 28.dp).padding(bottom = 36.dp),
+            Modifier.fillMaxWidth().padding(horizontal = Mj.Space32).padding(bottom = Mj.Space40),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(Mj.Space20))
             MjAnimatedLogo(112.dp)
-            Spacer(Modifier.height(22.dp))
-            Text("Welcome to MJ Store", color = c.ink, fontSize = 28.sp,
+            Spacer(Modifier.height(Mj.Space24))
+            Text("Welcome to MJ Store", color = c.ink, fontSize = Mj.TextTitle,
                 fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Mj.Space8))
             Text(
                 "Apps, games, movies, music, developer tools, customization and TV — " +
                     "one editorial store, made by Mouade.",
-                color = c.secondary, fontSize = 16.sp, lineHeight = 23.sp, textAlign = TextAlign.Center,
+                color = c.secondary, fontSize = Mj.TextBody, lineHeight = 21.sp, textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(Mj.Space24))
             MjPrimaryButton("Start Exploring", onDone, Modifier.fillMaxWidth())
         }
     }

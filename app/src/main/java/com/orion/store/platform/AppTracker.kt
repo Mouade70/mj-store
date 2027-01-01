@@ -35,12 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.asRequestBody
 import rikka.shizuku.Shizuku
 import java.io.File
 import java.security.MessageDigest
@@ -614,29 +608,6 @@ class AppTracker(val ctx: Context) {
         f.inputStream().use { s -> while (true) { val n = s.read(buf); if (n < 0) break; d.update(buf, 0, n) } }
         d.digest().joinToString("") { "%02x".format(it) }
     }.getOrNull()
-
-    /** Returns (httpStatus, body), mirrors uploadVirusTotalFile including the 32 MB upload_url hop. */
-    suspend fun vtUpload(path: String, apiKey: String): Pair<Int, String> = withContext(Dispatchers.IO) {
-        if (path.isEmpty() || apiKey.isEmpty()) throw NativeError(ctx.getString(R.string.apptracker_missing_args))
-        val f = File(path).canonicalFile; if (!f.exists() || !f.canRead()) throw NativeError("FILE_MISSING")
-        var uploadUrl = "https://www.virustotal.com/api/v3/files"
-        if (f.length() >= 32L * 1024 * 1024) {
-            val c = Net.client.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).connectTimeout(15, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
-            try {
-                c.newCall(Request.Builder().url("https://www.virustotal.com/api/v3/files/upload_url").header("x-apikey", apiKey).header("Accept", "application/json").build()).execute().use { r ->
-                    val b = r.body.string()
-                    if (!r.isSuccessful) return@withContext r.code to b.ifEmpty { ctx.getString(R.string.apptracker_failed_to_retrieve_upload_url) }
-                    uploadUrl = com.orion.store.data.json.parseToJsonElement(b).jsonObject["data"]!!.jsonPrimitive.content
-                }
-            } catch (e: Exception) { throw NativeError(ctx.getString(R.string.apptracker_failed_to_obtain_virustotal_upload_url, e.message)) }
-        }
-        val c = Net.client.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).writeTimeout(0, TimeUnit.MILLISECONDS).build()
-        val body = MultipartBody.Builder("----orionvt" + System.currentTimeMillis()).setType(MultipartBody.FORM)
-            .addFormDataPart("file", f.name, f.asRequestBody(APK_MIME.toMediaType())).build()
-        try {
-            c.newCall(Request.Builder().url(uploadUrl).post(body).header("x-apikey", apiKey).header("Accept", "application/json").build()).execute().use { it.code to it.body.string() }
-        } catch (e: Exception) { throw NativeError(e.message ?: ctx.getString(R.string.apptracker_upload_failed)) }
-    }
 
     /** Walks shared storage hashing files over 1 KB, emitting batches of 50 (scanResultBatch / scanComplete). */
     @Suppress("DEPRECATION")

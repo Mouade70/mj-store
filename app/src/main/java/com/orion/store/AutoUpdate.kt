@@ -68,7 +68,8 @@ object AutoUpdate {
         Store.init(ctx); val s0 = Store.settings.value
         if (uiVisible || s0.checkEveryMin <= 0) return
         com.orion.store.platform.AssetAuth.arm(s0, Store.data.value.orbit)
-        refreshOrbit(s0)
+        // v5: background passes no longer refresh Orbit sources (orphan engine);
+        // stored Orbit entries still update from their last known versions.
         if (!s0.autoUpdateEnabled) { Store.data.save(); return }
         Downloads.init(ctx, s0.forcedStoreUpdate?.downloadFileName)
         val tracker = AppTracker(ctx).apply { root = s0.rootMode }
@@ -132,13 +133,6 @@ object AutoUpdate {
             val allowPre = it.includePre || s.orbitIncludePre
             it.toItem(s.daysFor(it), s.orbitStreamOf(it), allowPre = allowPre)
         }
-    }
-
-    /** Orbit sources are read on every pass, whether or not the downloads themselves are turned on. */
-    private suspend fun refreshOrbit(s: Settings) {
-        val now = System.currentTimeMillis()
-        val orbit = runCatching { Orbit.refreshAll(Store.data.value.orbit, s.orbitTokens(), now, s.orbitIncludePre) }.getOrNull()?.associateBy { it.id } ?: return
-        Store.data.update { st -> st.copy(orbit = st.orbit.map { cur -> orbit[cur.id]?.let { f -> cur.copy(versions = f.versions, checkedAt = f.checkedAt, error = f.error) } ?: cur }) }
     }
 
     /** One app: download (or reuse a finished download), verify, install. Null = nothing worth reporting (download-only mode). */
@@ -308,6 +302,7 @@ object AutoUpdate {
 
     /** Opens the app's page with the file ready, the same extras the store's own "ready" notification uses. */
     private fun notifyReady(ctx: Context, app: AppItem, file: String, error: String? = null) = runCatching {
+        if (!Store.settings.value.mjNotifications) return@runCatching
         channel(ctx)
         val i = Intent(ctx, OrionActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("appId", app.id).putExtra("fileName", file)
         NotificationManagerCompat.from(ctx).notify(app.id.hashCode(), NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download_done)
@@ -317,6 +312,7 @@ object AutoUpdate {
     }
 
     private fun notifySummary(ctx: Context, log: List<AutoResult>) = runCatching {
+        if (!Store.settings.value.mjNotifications) return@runCatching
         val ok = log.filter { it.ok }; if (ok.isEmpty()) return@runCatching
         channel(ctx)
         val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)

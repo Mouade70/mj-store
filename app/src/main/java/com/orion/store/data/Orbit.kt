@@ -1609,16 +1609,6 @@ object Orbit {
             OrbitSource.GITHUB, OrbitSource.GITLAB, OrbitSource.CODEBERG, OrbitSource.FORGEJO -> {
                 val r = repoPath(clean)
                 if (r != null) {
-                    runCatching { detectRepo(r, tokens, appToken = o.token) }.getOrNull()?.let { d ->
-                        o = o.copy(
-                            name = o.name.ifBlank { d.name.orEmpty() },
-                            author = o.author.ifBlank { d.author.orEmpty() },
-                            about = o.about.ifBlank { d.description.orEmpty() },
-                            icon = o.icon.ifBlank { d.icon.orEmpty() },
-                            packageName = o.packageName ?: d.packageName,
-                            screenshots = o.screenshots.ifEmpty { d.shots },
-                        )
-                    }
                     // When the host API is rate-limited (e.g. batch Obtainium/ObtainX import), probe raw files + public HTML without burning API quota
                     if (src == OrbitSource.GITHUB && o.icon.isBlank()) {
                         val rawIcon = ICON_PATHS.take(6).firstNotNullOfOrNull { p ->

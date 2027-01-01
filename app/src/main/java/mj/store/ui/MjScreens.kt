@@ -4,7 +4,6 @@ import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +50,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.orion.store.data.AppItem
@@ -80,6 +82,7 @@ fun TodayScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                 .filter { it.second.isNotEmpty() }
         }
         val date = remember { SimpleDateFormat("EEEE · d MMM", Locale.getDefault()).format(Date()) }
+        val layout = LocalMjLayout.current
         val listState = rememberLazyListState()
         val collapse by remember {
             derivedStateOf {
@@ -89,23 +92,31 @@ fun TodayScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
         }
         LazyColumn(
             Modifier.fillMaxSize(), state = listState,
-            contentPadding = PaddingValues(bottom = MjBottomPadding),
+            contentPadding = PaddingValues(bottom = layout.bottomPadding),
         ) {
             item(key = "title") { LargeTitle("Today", kicker = date, collapse = collapse) }
             item(key = "hero") {
                 HeroPager(vm, listOf(MjFeatured.music) + featured, onOpen)
             }
             item(key = "from-mj-h") { SectionHeader("From MJ", "Made by Mouade") }
-            items(MjFeatured.all, key = { "mj-${it.id}" }) { app ->
-                Box(Modifier.animateItem()) { ChartRow(vm, null, app, onOpen) }
+            mjGridItems(MjFeatured.all, layout.columns, key = { "mj-${it.id}" }) { app ->
+                ChartRow(vm, null, app, onOpen,
+                    horizontalPadding = if (layout.compact) Mj.Margin else Mj.Space4)
             }
             item(key = "trending-h") { SectionHeader("Trending Now", "Most downloaded in the catalog") }
-            itemsIndexed(trending, key = { _, a -> "t-${a.id}" }) { i, app ->
-                Box(Modifier.animateItem()) {
-                    Column {
-                        ChartRow(vm, i + 1, app, onOpen)
-                        if (i < trending.lastIndex) HairlineDivider()
+            if (layout.compact) {
+                itemsIndexed(trending, key = { _, a -> "t-${a.id}" }) { i, app ->
+                    Box(Modifier.animateItem()) {
+                        Column {
+                            ChartRow(vm, i + 1, app, onOpen)
+                            if (i < trending.lastIndex) HairlineDivider()
+                        }
                     }
+                }
+            } else {
+                mjGridItems(trending.withIndex().toList(), layout.columns,
+                    key = { "t-${it.value.id}" }) { (i, app) ->
+                    ChartRow(vm, i + 1, app, onOpen, horizontalPadding = Mj.Space4)
                 }
             }
             // Every organized division, real catalog apps only, empty ones hidden.
@@ -113,31 +124,44 @@ fun TodayScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                 item(key = "sec-${section.id}") {
                     SectionHeader(section.title, "${section.subtitle} · ${sectionApps.size}+ apps")
                 }
-                item(key = "secrow-${section.id}") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = Mj.Margin),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        items(sectionApps, key = { "${section.id}-${it.id}" }) { app ->
-                            SmallCard(vm, app, section.accent, onOpen)
+                if (layout.compact) {
+                    item(key = "secrow-${section.id}") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = Mj.Margin),
+                            horizontalArrangement = Arrangement.spacedBy(Mj.Space12),
+                        ) {
+                            items(sectionApps, key = { "${section.id}-${it.id}" }) { app ->
+                                SmallCard(vm, app, section.accent, onOpen)
+                            }
                         }
+                    }
+                } else {
+                    mjGridItems(sectionApps, layout.columns + 1,
+                        key = { "${section.id}-${it.id}" }) { app ->
+                        SmallCard(vm, app, section.accent, onOpen, fillWidth = true)
                     }
                 }
             }
             item(key = "fresh-h") { SectionHeader("Fresh Finds", "Recently added to the catalog") }
-            item(key = "fresh") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = Mj.Margin),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(fresh, key = { "f-${it.id}" }) { app -> SmallCard(vm, app, MjSections.accentFor(app), onOpen) }
+            if (layout.compact) {
+                item(key = "fresh") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = Mj.Margin),
+                        horizontalArrangement = Arrangement.spacedBy(Mj.Space12),
+                    ) {
+                        items(fresh, key = { "f-${it.id}" }) { app -> SmallCard(vm, app, MjSections.accentFor(app), onOpen) }
+                    }
+                }
+            } else {
+                mjGridItems(fresh, layout.columns + 1, key = { "f-${it.id}" }) { app ->
+                    SmallCard(vm, app, MjSections.accentFor(app), onOpen, fillWidth = true)
                 }
             }
             item(key = "count") {
                 Text(
                     "${apps.size} Android apps · ${all.count { it.platform.equals(Platform.TV, true) }} TV apps",
-                    color = c.secondary, fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = Mj.Margin).padding(top = 30.dp),
+                    color = c.secondary, fontSize = Mj.TextCaption,
+                    modifier = Modifier.padding(horizontal = Mj.Margin).padding(top = Mj.Space32),
                 )
             }
         }
@@ -151,7 +175,7 @@ private fun HeroPager(vm: MainViewModel, hero: List<AppItem>, onOpen: (AppItem) 
         HorizontalPager(
             state = pager,
             contentPadding = PaddingValues(horizontal = Mj.Margin),
-            pageSpacing = 16.dp,
+            pageSpacing = Mj.Space16,
             modifier = Modifier.fillMaxWidth(),
         ) { page ->
             val offset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue
@@ -164,7 +188,8 @@ private fun HeroPager(vm: MainViewModel, hero: List<AppItem>, onOpen: (AppItem) 
             ) { HeroCard(vm, hero[page], onOpen) }
         }
         Row(
-            Modifier.fillMaxWidth().padding(top = 14.dp),
+            Modifier.fillMaxWidth().padding(top = Mj.Space12)
+                .semantics { contentDescription = "Featured ${pager.currentPage + 1} of ${hero.size}" },
             horizontalArrangement = Arrangement.Center,
         ) {
             hero.indices.forEach { i ->
@@ -174,7 +199,7 @@ private fun HeroPager(vm: MainViewModel, hero: List<AppItem>, onOpen: (AppItem) 
                 )
                 Box(
                     Modifier.padding(horizontal = 3.dp)
-                        .size(width = if (selected) 18.dp else 7.dp, height = 7.dp)
+                        .size(width = if (selected) Mj.Space20 else 7.dp, height = 7.dp)
                         .clip(CircleShape).background(dot),
                 )
             }
@@ -185,48 +210,49 @@ private fun HeroPager(vm: MainViewModel, hero: List<AppItem>, onOpen: (AppItem) 
 @Composable
 private fun HeroCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit) {
     val c = LocalMj.current
+    val layout = LocalMjLayout.current
     val accent = MjSections.accentFor(app)
     val isMj = app.id == MjFeatured.music.id
-    // v3.1.0: artwork-only hero, title BELOW the image. The MJ Music player
-    // screenshot carried its own text that collided with FROM MJ / the title
-    // (screenshot bug), so no screenshot and no text overlay in the hero.
+    // Artwork-only hero, title BELOW the image (no screenshot text overlay).
+    // Compact art band: 128dp compact / 152dp wide, artwork 64/72dp.
     Column(
         Modifier.fillMaxWidth()
             .shadow(16.dp, RoundedCornerShape(Mj.CardRadius), ambientColor = Color.Black.copy(alpha = .16f))
             .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
             .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
-            .pressScale { onOpen(app) },
+            .pressScale(label = "${app.name}, ${app.category}") { onOpen(app) },
     ) {
         Box(
-            Modifier.fillMaxWidth().height(164.dp).background(
+            Modifier.fillMaxWidth().height(layout.heroHeight).background(
                 Brush.linearGradient(listOf(accent, accent.copy(alpha = .55f), Color(0xFF101013)))
             ),
             contentAlignment = Alignment.Center,
         ) {
-            AppArtwork(app, 80.dp, 20.dp)
+            AppArtwork(app, if (layout.compact) 64.dp else Mj.ArtLarge, Mj.RadiusM, decorative = true)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 12.dp, bottom = 14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Mj.Margin)
+            .padding(top = Mj.Space12, bottom = Mj.Space12)) {
             Text(
                 if (isMj) "FROM MJ" else app.category.uppercase(),
-                color = Mj.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                color = Mj.Red, fontSize = Mj.TextFootnote, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Mj.Space4))
             Text(
-                app.name, color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 26.sp,
+                app.name, color = c.ink, fontSize = Mj.TextSection, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 28.sp,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Mj.Space4))
             Text(
-                app.description.ifBlank { app.category }, color = c.secondary, fontSize = 14.sp,
-                lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                app.description.ifBlank { app.category }, color = c.secondary,
+                fontSize = Mj.TextBody, lineHeight = 21.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GetPill(vm, app)
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(Mj.Space12))
                 Text(
-                    if (isMj) "By MJ" else app.author, color = c.secondary, fontSize = 13.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    if (isMj) "By MJ" else app.author, color = c.secondary,
+                    fontSize = Mj.TextCaption, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -234,27 +260,32 @@ private fun HeroCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit)
 }
 
 @Composable
-private fun SmallCard(vm: MainViewModel, app: AppItem, accent: Color, onOpen: (AppItem) -> Unit) {
+private fun SmallCard(
+    vm: MainViewModel, app: AppItem, accent: Color, onOpen: (AppItem) -> Unit,
+    fillWidth: Boolean = false,
+) {
     val c = LocalMj.current
     Column(
-        Modifier.width(140.dp)
+        (if (fillWidth) Modifier.fillMaxWidth().padding(vertical = Mj.Space8)
+         else Modifier.width(140.dp))
             .shadow(8.dp, RoundedCornerShape(Mj.CardRadius), ambientColor = Color.Black.copy(alpha = .10f))
             .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
             .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
-            .pressScale { onOpen(app) }.padding(14.dp),
+            .pressScale(label = "${app.name}, ${app.category}") { onOpen(app) }
+            .padding(Mj.Space12),
     ) {
         Box {
-            AppArtwork(app, Mj.ArtSize, Mj.ArtRadius)
+            AppArtwork(app, Mj.ArtSize, Mj.ArtRadius, decorative = true)
             Box(
                 Modifier.align(Alignment.BottomEnd).size(10.dp).clip(CircleShape)
                     .background(accent).border(1.5.dp, c.card, CircleShape),
             )
         }
-        Spacer(Modifier.height(10.dp))
-        Text(app.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        Spacer(Modifier.height(Mj.Space8))
+        Text(app.name, color = c.ink, fontSize = Mj.TextBody, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(app.category, color = c.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(10.dp))
+        Text(app.category, color = c.secondary, fontSize = Mj.TextFootnote,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
         GetPill(vm, app, compact = true)
     }
 }
@@ -305,6 +336,7 @@ private fun BrowseScreen(
         val base = if (section == null) pool else MjSections.appsIn(section!!, pool)
         base.mjFiltered(filter, vm.s.installedVersions.keys)
     }
+    val layout = LocalMjLayout.current
     val listState = rememberLazyListState()
     val collapse by remember {
         derivedStateOf {
@@ -314,15 +346,15 @@ private fun BrowseScreen(
     }
     LazyColumn(
         Modifier.fillMaxSize(), state = listState,
-        contentPadding = PaddingValues(bottom = MjBottomPadding),
+        contentPadding = PaddingValues(bottom = layout.bottomPadding),
     ) {
         item(key = "title") { LargeTitle(title, kicker = "${pool.size} apps", collapse = collapse) }
         if (available.isNotEmpty()) {
             item(key = "chips") {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState())
-                        .padding(horizontal = Mj.Margin, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = Mj.Margin, vertical = Mj.Space8),
+                    horizontalArrangement = Arrangement.spacedBy(Mj.Space8),
                 ) {
                     CategoryChip("All", section == null) { section = null }
                     available.forEach { (sec, secApps) ->
@@ -332,10 +364,8 @@ private fun BrowseScreen(
             }
             if (section == null) {
                 item(key = "divisions-h") { SectionHeader("Divisions", "Every category, organized") }
-                items(available, key = { "div-${it.first.id}" }) { (sec, secApps) ->
-                    Box(Modifier.animateItem()) {
-                        DivisionRow(sec, secApps.size) { section = sec }
-                    }
+                mjGridItems(available, layout.columns, key = { "div-${it.first.id}" }) { (sec, secApps) ->
+                    DivisionRow(sec, secApps.size, inGrid = !layout.compact) { section = sec }
                 }
             }
         }
@@ -346,25 +376,32 @@ private fun BrowseScreen(
                 "${shown.size} apps",
             )
         }
-        itemsIndexed(shown.take(100), key = { _, a -> a.id }) { i, app ->
-            Box(Modifier.animateItem()) {
-                Column {
-                    ChartRow(vm, i + 1, app, onOpen)
-                    if (i < minOf(shown.size, 100) - 1) HairlineDivider()
+        if (layout.compact) {
+            itemsIndexed(shown.take(100), key = { _, a -> a.id }) { i, app ->
+                Box(Modifier.animateItem()) {
+                    Column {
+                        ChartRow(vm, i + 1, app, onOpen)
+                        if (i < minOf(shown.size, 100) - 1) HairlineDivider()
+                    }
                 }
+            }
+        } else {
+            mjGridItems(shown.take(100).withIndex().toList(), layout.columns,
+                key = { it.value.id }) { (i, app) ->
+                ChartRow(vm, i + 1, app, onOpen, horizontalPadding = Mj.Space4)
             }
         }
         if (shown.isEmpty()) {
             item(key = "empty") {
-                Text("Nothing here yet.", color = c.secondary, fontSize = 15.sp,
-                    modifier = Modifier.padding(horizontal = Mj.Margin, vertical = 20.dp))
+                Text("Nothing here yet.", color = c.secondary, fontSize = Mj.TextBody,
+                    modifier = Modifier.padding(horizontal = Mj.Margin, vertical = Mj.Space20))
             }
         }
     }
 }
 
 @Composable
-private fun DivisionRow(section: MjSection, count: Int, onClick: () -> Unit) {
+private fun DivisionRow(section: MjSection, count: Int, inGrid: Boolean = false, onClick: () -> Unit) {
     val c = LocalMj.current
     val icon = when (section.id) {
         "movies" -> MjIcons.Film
@@ -376,26 +413,28 @@ private fun DivisionRow(section: MjSection, count: Int, onClick: () -> Unit) {
         else -> MjIcons.Apps
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Mj.Margin, vertical = 5.dp)
+        Modifier.fillMaxWidth()
+            .padding(horizontal = if (inGrid) Mj.Space4 else Mj.Margin, vertical = Mj.Space4)
             .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
             .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
-            .pressScale(onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+            .pressScale(label = "${section.title}, $count apps", onClick = onClick)
+            .padding(horizontal = Mj.Space16, vertical = Mj.Space12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(section.accent),
+            Modifier.size(Mj.ArtXs).clip(RoundedCornerShape(Mj.RadiusS)).background(section.accent),
             contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
-        Spacer(Modifier.width(14.dp))
+        ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(Mj.IconSize)) }
+        Spacer(Modifier.width(Mj.Space12))
         Column(Modifier.weight(1f)) {
-            Text(section.title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            Text(section.title, color = c.ink, fontSize = Mj.TextBody, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(section.subtitle, color = c.secondary, fontSize = 13.sp,
+            Text(section.subtitle, color = c.secondary, fontSize = Mj.TextCaption,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text("$count", color = c.secondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(6.dp))
-        Icon(MjIcons.ChevronNext, null, tint = c.tertiary, modifier = Modifier.size(18.dp))
+        Text("$count", color = c.secondary, fontSize = Mj.TextBody, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(Mj.Space4))
+        Icon(MjIcons.ChevronNext, null, tint = c.tertiary, modifier = Modifier.size(Mj.IconSizeSmall))
     }
 }
 
@@ -404,12 +443,17 @@ private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) 
     val c = LocalMj.current
     val bg by animateColorAsState(if (selected) c.pillBg else c.chipBg, label = "chip")
     Box(
-        Modifier.clip(CircleShape).background(bg)
-            .pressScale(onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+        Modifier.height(Mj.TouchTarget)
+            .pressScale(label = label, role = Role.RadioButton, selected = selected, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (selected) (if (c.dark) Color.Black else Color.White) else c.ink,
-            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Box(
+            Modifier.clip(CircleShape).background(bg)
+                .padding(horizontal = Mj.Space16, vertical = Mj.Space8),
+        ) {
+            Text(label, color = if (selected) (if (c.dark) Color.Black else Color.White) else c.ink,
+                fontSize = Mj.TextBody, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 }
 
@@ -431,33 +475,42 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
         val trending = remember(apps) {
             apps.sortedByDescending { it.stars ?: 0 }.take(8)
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = MjBottomPadding)) {
+        val layout = LocalMjLayout.current
+        LazyColumn(Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = layout.bottomPadding)) {
             item { LargeTitle("Search") }
             item {
                 Row(
-                    Modifier.padding(horizontal = Mj.Margin, vertical = 8.dp)
-                        .clip(RoundedCornerShape(16.dp)).background(c.glass)
-                        .border(0.5.dp, c.glassBorder, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    Modifier.padding(horizontal = Mj.Margin, vertical = Mj.Space8)
+                        .clip(RoundedCornerShape(Mj.RadiusM)).background(c.glass)
+                        .border(0.5.dp, c.glassBorder, RoundedCornerShape(Mj.RadiusM))
+                        .padding(start = Mj.Space16, end = Mj.Space4),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(MjIcons.Search, null, tint = c.secondary, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
+                    Icon(MjIcons.Search, null, tint = c.secondary, modifier = Modifier.size(Mj.IconSize))
+                    Spacer(Modifier.width(Mj.Space12))
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) {
-                            Text("Apps, games, categories…", color = c.tertiary, fontSize = 16.sp)
+                            Text("Apps, games, categories…", color = c.tertiary, fontSize = Mj.TextBody)
                         }
                         BasicTextField(
                             value = query, onValueChange = { query = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = c.ink, fontSize = 16.sp),
+                            textStyle = TextStyle(color = c.ink, fontSize = Mj.TextBody),
                             cursorBrush = SolidColor(Mj.Red),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(Mj.TouchTarget)
+                                .semantics { contentDescription = "Search apps, games, categories" },
                         )
                     }
                     if (query.isNotEmpty()) {
-                        Icon(MjIcons.Close, "Clear", tint = c.secondary,
-                            modifier = Modifier.size(20.dp).clickable { query = "" })
+                        Box(
+                            Modifier.size(Mj.TouchTarget)
+                                .pressScale(label = "Clear search") { query = "" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(MjIcons.Close, null, tint = c.secondary,
+                                modifier = Modifier.size(Mj.IconSize))
+                        }
                     }
                 }
             }
@@ -465,47 +518,71 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
             if (query.isBlank()) {
                 if (history.isNotEmpty()) {
                     item {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Recent Searches", color = c.ink, fontSize = Mj.SectionSize, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text("Clear", color = Mj.Blue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clickable { MjDiscovery.clearHistory(ctx); history = emptyList() }.padding(6.dp))
+                        Row(Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = Mj.Space24, bottom = Mj.Space4), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Recent Searches", color = c.ink, fontSize = Mj.TextSection, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Box(
+                                Modifier.height(Mj.TouchTarget)
+                                    .pressScale(label = "Clear recent searches") {
+                                        MjDiscovery.clearHistory(ctx); history = emptyList()
+                                    }.padding(horizontal = Mj.Space8),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("Clear", color = Mj.Blue, fontSize = Mj.TextBody, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
-                    items(history, key = { "h-$it" }) { h ->
-                        Row(Modifier.fillMaxWidth().pressScale { query = h }
-                            .padding(horizontal = Mj.Margin, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(MjIcons.Search, null, tint = c.tertiary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Text(h, color = c.ink, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    mjGridItems(history, layout.columns, key = { "h-$it" }) { h ->
+                        Column {
+                            Row(Modifier.fillMaxWidth()
+                                .pressScale(label = "Search $h") { query = h }
+                                .padding(horizontal = if (layout.compact) Mj.Margin else Mj.Space4,
+                                    vertical = Mj.Space12),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Icon(MjIcons.Search, null, tint = c.tertiary, modifier = Modifier.size(Mj.IconSizeSmall))
+                                Spacer(Modifier.width(Mj.Space12))
+                                Text(h, color = c.ink, fontSize = Mj.TextBody, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (layout.compact) HairlineDivider(56.dp)
                         }
-                        HairlineDivider(56.dp)
                     }
                 }
                 item { SectionHeader("Trending Searches") }
-                items(trending, key = { "s-${it.id}" }) { app ->
-                    Row(
-                        Modifier.fillMaxWidth().pressScale { query = app.name }
-                            .padding(horizontal = Mj.Margin, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(MjIcons.Search, null, tint = Mj.Red, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text(app.name, color = c.ink, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                mjGridItems(trending, layout.columns, key = { "s-${it.id}" }) { app ->
+                    Column {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .pressScale(label = "Search ${app.name}") { query = app.name }
+                                .padding(horizontal = if (layout.compact) Mj.Margin else Mj.Space4,
+                                    vertical = Mj.Space12),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(MjIcons.Search, null, tint = Mj.Red, modifier = Modifier.size(Mj.IconSizeSmall))
+                            Spacer(Modifier.width(Mj.Space12))
+                            Text(app.name, color = c.ink, fontSize = Mj.TextBody, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (layout.compact) HairlineDivider(56.dp)
                     }
-                    HairlineDivider(56.dp)
                 }
             } else if (results.isEmpty()) {
                 item {
-                    Column(Modifier.padding(horizontal = Mj.Margin, vertical = 28.dp)) {
-                        Text("No results for \"$query\"", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("Try another name or category.", color = c.secondary, fontSize = 14.sp)
+                    Column(Modifier.padding(horizontal = Mj.Margin, vertical = Mj.Space32)) {
+                        Text("No results for \"$query\"", color = c.ink, fontSize = Mj.TextSubhead, fontWeight = FontWeight.Bold)
+                        Text("Try another name or category.", color = c.secondary, fontSize = Mj.TextBody)
                     }
                 }
             } else {
                 item { SectionHeader("${results.size} Results") }
-                itemsIndexed(results, key = { _, a -> a.id }) { i, app ->
-                    ChartRow(vm, null, app) { MjDiscovery.addHistory(ctx, query); MjDiscovery.addRecent(ctx, it.id); onOpen(it) }
-                    if (i < results.lastIndex) HairlineDivider(92.dp)
+                if (layout.compact) {
+                    itemsIndexed(results, key = { _, a -> a.id }) { i, app ->
+                        ChartRow(vm, null, app, onOpen = { MjDiscovery.addHistory(ctx, query); MjDiscovery.addRecent(ctx, it.id); onOpen(it) })
+                        if (i < results.lastIndex) HairlineDivider(92.dp)
+                    }
+                } else {
+                    mjGridItems(results, layout.columns, key = { it.id }) { app ->
+                        ChartRow(vm, null, app, onOpen = {
+                            MjDiscovery.addHistory(ctx, query); MjDiscovery.addRecent(ctx, it.id); onOpen(it)
+                        }, horizontalPadding = Mj.Space4)
+                    }
                 }
             }
         }
@@ -530,56 +607,86 @@ fun LibraryScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
     val downloading = remember(vm.d.apps, vm.d.activeDownloads) {
         vm.d.apps.filter { it.id in vm.d.activeDownloads }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = MjBottomPadding)) {
+    val layout = LocalMjLayout.current
+    LazyColumn(Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = layout.bottomPadding)) {
         item {
             LargeTitle("Library", trailing = {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(Mj.Red),
+                    Modifier.size(Mj.ArtXs).clip(CircleShape).background(Mj.Red)
+                        .semantics { contentDescription = "MJ Store" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("MJ", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("MJ", color = Color.White, fontSize = Mj.TextBody, fontWeight = FontWeight.Bold)
                 }
             })
         }
         if (downloading.isNotEmpty()) {
             item { SectionHeader("Downloading") }
-            items(downloading, key = { "dl-${it.id}" }) { app -> ChartRow(vm, null, app, onOpen) }
+            mjGridItems(downloading, layout.columns, key = { "dl-${it.id}" }) { app ->
+                ChartRow(vm, null, app, onOpen,
+                    horizontalPadding = if (layout.compact) Mj.Margin else Mj.Space4)
+            }
         }
         item {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 26.dp, bottom = 12.dp),
+                Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = Mj.Space24, bottom = Mj.Space4),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Updates", color = c.ink, fontSize = Mj.SectionSize, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Updates", color = c.ink, fontSize = Mj.TextSection, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (updates.isNotEmpty()) {
-                    Text("Update All", color = Mj.Blue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { vm.updateAllNow(updates) }.padding(6.dp))
+                    Box(
+                        Modifier.height(Mj.TouchTarget)
+                            .pressScale(label = "Update all ${updates.size} apps") { vm.updateAllNow(updates) }
+                            .padding(horizontal = Mj.Space8),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Update All", color = Mj.Blue, fontSize = Mj.TextBody, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
         if (updates.isEmpty()) {
             item {
-                Text("All your apps are up to date.", color = c.secondary, fontSize = 15.sp,
-                    modifier = Modifier.padding(horizontal = Mj.Margin, vertical = 6.dp))
+                Text("All your apps are up to date.", color = c.secondary, fontSize = Mj.TextBody,
+                    modifier = Modifier.padding(horizontal = Mj.Margin, vertical = Mj.Space8))
             }
         } else {
-            itemsIndexed(updates, key = { _, a -> "u-${a.id}" }) { i, app ->
-                ChartRow(vm, null, app, onOpen)
-                if (i < updates.lastIndex) HairlineDivider(92.dp)
+            if (layout.compact) {
+                itemsIndexed(updates, key = { _, a -> "u-${a.id}" }) { i, app ->
+                    ChartRow(vm, null, app, onOpen)
+                    if (i < updates.lastIndex) HairlineDivider(92.dp)
+                }
+            } else {
+                mjGridItems(updates, layout.columns, key = { "u-${it.id}" }) { app ->
+                    ChartRow(vm, null, app, onOpen, horizontalPadding = Mj.Space4)
+                }
             }
         }
         if (favorites.isNotEmpty()) {
             item { SectionHeader("Wishlist", "Saved for later") }
-            itemsIndexed(favorites, key = { _, a -> "fav-${a.id}" }) { i, app ->
-                ChartRow(vm, null, app, onOpen)
-                if (i < favorites.lastIndex) HairlineDivider(92.dp)
+            if (layout.compact) {
+                itemsIndexed(favorites, key = { _, a -> "fav-${a.id}" }) { i, app ->
+                    ChartRow(vm, null, app, onOpen)
+                    if (i < favorites.lastIndex) HairlineDivider(92.dp)
+                }
+            } else {
+                mjGridItems(favorites, layout.columns, key = { "fav-${it.id}" }) { app ->
+                    ChartRow(vm, null, app, onOpen, horizontalPadding = Mj.Space4)
+                }
             }
         }
         if (installed.isNotEmpty()) {
             item { SectionHeader("Installed", "${installed.size} apps from MJ Store") }
-            itemsIndexed(installed, key = { _, a -> "in-${a.id}" }) { i, app ->
-                ChartRow(vm, null, app, onOpen)
-                if (i < installed.lastIndex) HairlineDivider(92.dp)
+            if (layout.compact) {
+                itemsIndexed(installed, key = { _, a -> "in-${a.id}" }) { i, app ->
+                    ChartRow(vm, null, app, onOpen)
+                    if (i < installed.lastIndex) HairlineDivider(92.dp)
+                }
+            } else {
+                mjGridItems(installed, layout.columns, key = { "in-${it.id}" }) { app ->
+                    ChartRow(vm, null, app, onOpen, horizontalPadding = Mj.Space4)
+                }
             }
         }
         item { SectionHeader("MJ Store") }
@@ -590,12 +697,12 @@ fun LibraryScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                     .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius)),
             ) {
                 SettingsRow("Settings", "Appearance, downloads, sources, storage") { showSettings = true }
-                HairlineDivider(20.dp)
+                HairlineDivider(Mj.Space20)
                 SettingsRow("Appearance", themeLabel(vm.s.theme)) {
                     val next = when (vm.s.theme) { "light" -> "dark"; "dark" -> "system"; else -> "light" }
                     vm.set { it.copy(theme = next) }
                 }
-                HairlineDivider(20.dp)
+                HairlineDivider(Mj.Space20)
                 SettingsRow(
                     "Check for MJ Store update",
                     when {
@@ -609,17 +716,17 @@ fun LibraryScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                     if (vm.otaRelease != null && vm.otaStatus !in setOf("downloading", "verifying", "installing")) vm.startMjOta()
                     else vm.checkMjUpdate(manual = true)
                 }
-                HairlineDivider(20.dp)
+                HairlineDivider(Mj.Space20)
                 SettingsRow("Refresh catalog", null) { vm.loadApps(true) }
-                HairlineDivider(20.dp)
+                HairlineDivider(Mj.Space20)
                 SettingsRow("Source code", "github.com/Mouade70/mj-store") {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Defaults.MJ_REPO_URL)))
                 }
             }
             Text(
                 "MJ Store is free and open source under GPL-3.0. Catalog data comes from the public Orion-Data feed; the store engine keeps its original attribution in the source code.",
-                color = c.secondary, fontSize = 12.sp, lineHeight = 16.sp,
-                modifier = Modifier.padding(horizontal = Mj.Margin).padding(top = 14.dp),
+                color = c.secondary, fontSize = Mj.TextFootnote, lineHeight = 18.sp,
+                modifier = Modifier.padding(horizontal = Mj.Margin).padding(top = Mj.Space12),
             )
         }
     }
@@ -633,13 +740,15 @@ private fun themeLabel(theme: String) = when (theme) {
 private fun SettingsRow(title: String, subtitle: String?, onClick: () -> Unit) {
     val c = LocalMj.current
     Row(
-        Modifier.fillMaxWidth().pressScale(onClick).padding(horizontal = 18.dp, vertical = 15.dp),
+        Modifier.fillMaxWidth()
+            .pressScale(label = if (subtitle != null) "$title, $subtitle" else title, onClick = onClick)
+            .padding(horizontal = Mj.Space16, vertical = Mj.Space12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = c.ink, fontSize = 16.sp)
-            if (subtitle != null) Text(subtitle, color = c.secondary, fontSize = 13.sp)
+            Text(title, color = c.ink, fontSize = Mj.TextBody)
+            if (subtitle != null) Text(subtitle, color = c.secondary, fontSize = Mj.TextCaption)
         }
-        Icon(MjIcons.ChevronNext, null, tint = c.tertiary, modifier = Modifier.size(18.dp))
+        Icon(MjIcons.ChevronNext, null, tint = c.tertiary, modifier = Modifier.size(Mj.IconSizeSmall))
     }
 }

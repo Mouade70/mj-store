@@ -3,7 +3,6 @@ package mj.store.ui
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +38,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.orion.store.data.AppItem
@@ -57,71 +60,66 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
         vm.d.apps.filter { it.id != app.id && it.category == app.category }
             .sortedByDescending { it.downloadCount ?: 0L }.take(10)
     }
+    val layout = LocalMjLayout.current
     Box(Modifier.fillMaxSize().background(c.canvas)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = MjBottomPadding)) {
+        // Detail has no tab bar: bottom padding only clears the safe area.
+        LazyColumn(Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = layout.detailBottomPadding)) {
             item {
                 Row(
                     Modifier.fillMaxWidth().statusBarsPadding()
-                        .padding(horizontal = 16.dp).padding(top = 10.dp),
+                        .padding(horizontal = Mj.Space8).padding(top = Mj.Space4),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier.size(40.dp).shadow(8.dp, CircleShape).clip(CircleShape)
-                            .background(c.glass).border(0.5.dp, c.glassBorder, CircleShape)
-                            .pressScale(onBack),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(MjIcons.ChevronBack, "Back", tint = c.ink, modifier = Modifier.size(22.dp)) }
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        Modifier.size(40.dp).shadow(8.dp, CircleShape).clip(CircleShape)
-                            .background(c.glass).border(0.5.dp, c.glassBorder, CircleShape)
-                            .pressScale { vm.toggleFavorite(app.id) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(if (favorite) MjIcons.HeartFilled else MjIcons.Heart, "Favorite",
-                            tint = if (favorite) Mj.Red else c.ink, modifier = Modifier.size(20.dp))
+                    DetailIconButton("Back", onBack) {
+                        Icon(MjIcons.ChevronBack, null, tint = c.ink, modifier = Modifier.size(Mj.IconSize))
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        Modifier.size(40.dp).shadow(8.dp, CircleShape).clip(CircleShape)
-                            .background(c.glass).border(0.5.dp, c.glassBorder, CircleShape)
-                            .clickable {
-                                val link = app.repoUrl ?: app.officialSite ?: ""
-                                val send = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "${app.name} — $link")
-                                }
-                                ctx.startActivity(Intent.createChooser(send, app.name))
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(MjIcons.Share, "Share", tint = c.ink, modifier = Modifier.size(20.dp)) }
+                    Spacer(Modifier.weight(1f))
+                    DetailIconButton(
+                        if (favorite) "Remove ${app.name} from wishlist" else "Add ${app.name} to wishlist",
+                        { vm.toggleFavorite(app.id) }, selected = favorite,
+                    ) {
+                        Icon(if (favorite) MjIcons.HeartFilled else MjIcons.Heart, null,
+                            tint = if (favorite) Mj.Red else c.ink, modifier = Modifier.size(Mj.IconSize))
+                    }
+                    DetailIconButton("Share ${app.name}", {
+                        val link = app.repoUrl ?: app.officialSite ?: ""
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "${app.name} — $link")
+                        }
+                        ctx.startActivity(Intent.createChooser(send, app.name))
+                    }) {
+                        Icon(MjIcons.Share, null, tint = c.ink, modifier = Modifier.size(Mj.IconSize))
+                    }
                 }
             }
             item {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 18.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = Mj.Space16),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppArtwork(app, 118.dp, 28.dp)
-                    Spacer(Modifier.width(18.dp))
+                    AppArtwork(app, Mj.ArtDetail, Mj.RadiusSheet)
+                    Spacer(Modifier.width(Mj.Space16))
                     Column(Modifier.weight(1f)) {
-                        Text(app.name, color = c.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold,
-                            lineHeight = 28.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.height(4.dp))
-                        Text(app.author, color = Mj.Blue, fontSize = 15.sp, maxLines = 1,
+                        Text(app.name, color = c.ink, fontSize = Mj.TextSection, fontWeight = FontWeight.Bold,
+                            lineHeight = 28.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() })
+                        Spacer(Modifier.height(Mj.Space4))
+                        Text(app.author, color = Mj.Blue, fontSize = Mj.TextBody, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
-                        Text(app.category, color = c.secondary, fontSize = 14.sp)
-                        Spacer(Modifier.height(14.dp))
+                        Text(app.category, color = c.secondary, fontSize = Mj.TextBody)
+                        Spacer(Modifier.height(Mj.Space8))
                         GetPill(vm, app)
                     }
                 }
             }
             item {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 24.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = Mj.Space24)
                         .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
                         .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
-                        .padding(vertical = 16.dp),
+                        .padding(vertical = Mj.Space16),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     StatCell(
@@ -141,14 +139,14 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                 item {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = Mj.Margin),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Mj.Space12),
                     ) {
                         items(app.screenshots.take(10)) { shot ->
                             AsyncImage(
-                                shot, app.name,
-                                Modifier.width(230.dp).height(410.dp)
-                                    .clip(RoundedCornerShape(22.dp)).background(c.cardAlt)
-                                    .border(0.5.dp, c.hairline, RoundedCornerShape(22.dp)),
+                                shot, "Screenshot of ${app.name}",
+                                Modifier.width(Mj.ScreenshotWidth).height(Mj.ScreenshotHeight)
+                                    .clip(RoundedCornerShape(Mj.RadiusL)).background(c.cardAlt)
+                                    .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.RadiusL)),
                                 contentScale = ContentScale.Crop,
                             )
                         }
@@ -160,17 +158,25 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                 item {
                     Column(Modifier.padding(horizontal = Mj.Margin)) {
                         Text(
-                            app.description, color = c.ink, fontSize = 15.sp, lineHeight = 21.sp,
+                            app.description, color = c.ink, fontSize = Mj.TextBody, lineHeight = 21.sp,
                             maxLines = if (aboutExpanded) Int.MAX_VALUE else 5,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (app.description.length > 220) {
-                            Text(
-                                if (aboutExpanded) "less" else "more",
-                                color = Mj.Blue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clickable { aboutExpanded = !aboutExpanded }
-                                    .padding(vertical = 8.dp),
-                            )
+                            Box(
+                                Modifier.height(Mj.TouchTarget)
+                                    .pressScale(
+                                        label = if (aboutExpanded) "Show less about ${app.name}"
+                                                else "Show more about ${app.name}",
+                                    ) { aboutExpanded = !aboutExpanded }
+                                    .padding(end = Mj.Space16),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text(
+                                    if (aboutExpanded) "less" else "more",
+                                    color = Mj.Blue, fontSize = Mj.TextBody, fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                     }
                 }
@@ -183,24 +189,26 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                         .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius)),
                 ) {
                     InfoRow("Developer", app.author)
-                    HairlineDivider(18.dp); InfoRow("Source", MjDiscovery.sourceLabel(app))
-                    HairlineDivider(18.dp); InfoRow("Verification", "Signature checked at install; source is not a safety guarantee")
-                    if (pkg.isNotEmpty()) { HairlineDivider(18.dp); InfoRow("Package", pkg) }
-                    HairlineDivider(18.dp); InfoRow("Category", app.category)
-                    HairlineDivider(18.dp); InfoRow("Version", app.latestVersion.ifBlank { app.version })
+                    HairlineDivider(Mj.Space16); InfoRow("Source", MjDiscovery.sourceLabel(app))
+                    HairlineDivider(Mj.Space16); InfoRow("Verification", "Signature checked at install; source is not a safety guarantee")
+                    if (pkg.isNotEmpty()) { HairlineDivider(Mj.Space16); InfoRow("Package", pkg) }
+                    HairlineDivider(Mj.Space16); InfoRow("Category", app.category)
+                    HairlineDivider(Mj.Space16); InfoRow("Version", app.latestVersion.ifBlank { app.version })
                     if (app.tags.isNotEmpty()) {
-                        HairlineDivider(18.dp); InfoRow("Tags", app.tags.take(6).joinToString(", "))
+                        HairlineDivider(Mj.Space16); InfoRow("Tags", app.tags.take(6).joinToString(", "))
                     }
                     app.repoUrl?.let { url ->
-                        HairlineDivider(18.dp)
+                        HairlineDivider(Mj.Space16)
                         Row(
-                            Modifier.fillMaxWidth().clickable {
-                                ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                            }.padding(horizontal = 18.dp, vertical = 15.dp),
+                            Modifier.fillMaxWidth()
+                                .pressScale(label = "Open source repository of ${app.name}") {
+                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                                }
+                                .padding(horizontal = Mj.Space16, vertical = Mj.Space12),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Source repository", color = Mj.Blue, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                            Icon(MjIcons.External, null, tint = c.tertiary, modifier = Modifier.size(18.dp))
+                            Text("Source repository", color = Mj.Blue, fontSize = Mj.TextBody, modifier = Modifier.weight(1f))
+                            Icon(MjIcons.External, null, tint = c.tertiary, modifier = Modifier.size(Mj.IconSizeSmall))
                         }
                     }
                 }
@@ -208,24 +216,30 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
             if (installed) {
                 item {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 22.dp)
+                        Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = Mj.Space24)
                             .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
                             .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
-                            .clickable { vm.uninstall(app) }
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                            .pressScale(label = "Uninstall ${app.name}") { vm.uninstall(app) }
+                            .padding(horizontal = Mj.Space16, vertical = Mj.Space16),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(MjIcons.Trash, null, tint = Mj.Red, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text("Uninstall", color = Mj.Red, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(MjIcons.Trash, null, tint = Mj.Red, modifier = Modifier.size(Mj.IconSize))
+                        Spacer(Modifier.width(Mj.Space12))
+                        Text("Uninstall", color = Mj.Red, fontSize = Mj.TextBody, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
             if (similar.isNotEmpty()) {
                 item { SectionHeader("You May Also Like") }
-                items(similar.take(6)) { other ->
-                    ChartRow(vm, null, other, onOpen)
-                    HairlineDivider(92.dp)
+                if (layout.compact) {
+                    items(similar.take(6), key = { it.id }) { other ->
+                        ChartRow(vm, null, other, onOpen)
+                        HairlineDivider(92.dp)
+                    }
+                } else {
+                    mjGridItems(similar.take(6), layout.columns, key = { it.id }) { other ->
+                        ChartRow(vm, null, other, onOpen, horizontalPadding = Mj.Space4)
+                    }
                 }
             }
         }
@@ -235,10 +249,13 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
 @Composable
 private fun StatCell(label: String, value: String) {
     val c = LocalMj.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = c.tertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(4.dp))
-        Text(value, color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+    ) {
+        Text(label, color = c.tertiary, fontSize = Mj.TextFootnote, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(Mj.Space4))
+        Text(value, color = c.ink, fontSize = Mj.TextSubhead, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -246,8 +263,31 @@ private fun StatCell(label: String, value: String) {
 @Composable
 private fun InfoRow(label: String, value: String) {
     val c = LocalMj.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
-        Text(label, color = c.secondary, fontSize = 15.sp, modifier = Modifier.width(120.dp))
-        Text(value, color = c.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Mj.Space16, vertical = Mj.Space12)
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Text(label, color = c.secondary, fontSize = Mj.TextBody, modifier = Modifier.width(120.dp))
+        Text(value, color = c.ink, fontSize = Mj.TextBody, modifier = Modifier.weight(1f))
+    }
+}
+
+/** 48dp hit area around a 40dp glass circle (detail chrome). */
+@Composable
+private fun DetailIconButton(
+    label: String, onClick: () -> Unit, selected: Boolean? = null,
+    icon: @Composable () -> Unit,
+) {
+    val c = LocalMj.current
+    Box(
+        Modifier.size(Mj.TouchTarget)
+            .pressScale(label = label, role = Role.Button, selected = selected, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(Mj.ArtXs).shadow(8.dp, CircleShape).clip(CircleShape)
+                .background(c.glass).border(0.5.dp, c.glassBorder, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { icon() }
     }
 }

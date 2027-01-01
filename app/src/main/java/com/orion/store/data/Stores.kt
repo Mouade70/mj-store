@@ -336,8 +336,11 @@ val MAX_DOWNLOADS = 1..10
     val showDetailBackArrow: Boolean = false,
     /** MJ Store v3.2 real settings. */
     val mjNotifications: Boolean = true,
-    /** Enabled extra catalog sources (ids in mj.store.data.MjSources). Small repos on by default; IzzyOnDroid (15 MB index) opt-in. */
-    val mjSources: Set<String> = setOf("guardian", "microg"),
+    /** Enabled extra catalog sources (ids in mj.store.data.MjSources / MjExtraSources).
+     *  Light repos on by default; IzzyOnDroid, F-Droid main (heavy indexes) and the
+     *  per-ABI KDE/SimpleX repos are opt-in. Existing installs are seeded once in
+     *  MainViewModel init (seen flag "mjSourcesV5") so later user choices stick. */
+    val mjSources: Set<String> = setOf("guardian", "microg", "bitwarden", "briar", "newpipe", "molly"),
     /** Apps whose update was seen, for update history in Library. */
     val mjUpdateHistory: List<String> = emptyList(),
 ) {

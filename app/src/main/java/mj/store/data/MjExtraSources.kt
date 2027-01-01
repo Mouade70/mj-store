@@ -9,11 +9,11 @@ import kotlinx.coroutines.coroutineScope
  * Additional legitimate F-Droid-style repositories for MJ Store, verified 2027-01-01
  * against each project's own site (see [MjSourceInfo.homepage]).
  *
- * This file is deliberately additive: it does not change [MjSources.ALL], the settings
- * defaults, or any UI. Wiring it in is a parent-level decision, e.g. adding
- * [MjExtraSources.ALL] entries to the settings source rows and calling
- * [MjExtraSources.fetchEnabledExtra] next to [MjSources.fetchEnabled]. Until then
- * nothing here runs at app start and no network traffic is added.
+ * Wired in since v5: every entry has a Settings toggle (Catalog Sources), the
+ * light single-project repos are on by default, and [mj.store.ui.MjExtraApps]
+ * fetches the enabled ones next to [MjSources.ALL], merged de-duplicated by
+ * package against the main catalog. The heavy F-Droid main index and the
+ * per-ABI-split repos (KDE, SimpleX) stay off until the user opts in.
  *
  * Trust notes that apply to every entry, including the existing three in [MjSources]:
  * - [MjSources.fetch] reads `index-v2.json` over HTTPS but does **not** verify the
@@ -167,6 +167,25 @@ object MjExtraSources {
 
     /** Existing sources plus these, for a settings screen that lists everything known. */
     fun allKnownSources(): List<MjSource> = MjSources.ALL + ALL.map { it.source }
+
+    /**
+     * Every known source in merge-priority order: the main catalog wins first,
+     * then small official repos, then the big aggregators (IzzyOnDroid, F-Droid
+     * main) last — so an app offered by its own project repo is never shadowed
+     * by an aggregator copy of the same package.
+     */
+    val ORDERED: List<MjSource> = listOf(
+        MjSources.GUARDIAN, MjSources.MICROG,
+        BITWARDEN.source, BRIAR.source, NEWPIPE.source, MOLLY.source,
+        KDE.source, SIMPLEX.source,
+        MjSources.IZZY, FDROID.source,
+    )
+
+    /** Default enabled set for a fresh install: light repos on, heavy/per-ABI off. */
+    val DEFAULT_ENABLED_IDS: Set<String> = setOf("guardian", "microg") + RECOMMENDED_DEFAULT_IDS
+
+    /** True for sources whose index is large enough to respect the Wi-Fi-only setting. */
+    fun isLargeIndex(id: String): Boolean = id == MjSources.IZZY.id || byId(id)?.weight == MjIndexWeight.HEAVY
 
     fun knownById(id: String): MjSource? = MjSources.byId(id) ?: byId(id)?.source
 

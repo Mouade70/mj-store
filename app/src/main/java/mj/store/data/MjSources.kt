@@ -120,7 +120,7 @@ object MjSources {
                     versionCode = build.versionCode,
                 )
             ),
-            repoUrl = str(meta["sourceCode"])?.takeIf { it.startsWith("http") },
+            repoUrl = str(meta["sourceCode"])?.let(::httpsUrlOrNull),
             packageName = pkg,
             category = firstCategory(meta["categories"]) ?: "Utility",
             tags = listOf(source.name),
@@ -128,8 +128,8 @@ object MjSources {
             size = CatalogProcessor.formatSize(build.sizeBytes),
             author = authorName(meta) ?: "Unknown",
             screenshots = screenshots(meta["screenshots"]).map { resolve(source, it) },
-            officialSite = str(meta["webSite"])?.takeIf { it.startsWith("http") },
-            releaseNotes = localized(meta["changelog"])?.takeIf { it.startsWith("http") },
+            officialSite = str(meta["webSite"])?.let(::httpsUrlOrNull),
+            releaseNotes = localized(meta["changelog"])?.let(::httpsUrlOrNull),
         )
     }
 
@@ -258,10 +258,34 @@ object MjSources {
     /**
      * Index file names are repo-relative even when they start with `/`
      * (`/org.example_12.apk` lives under the repo base, not the host root).
+     *
+     * HTTPS-only: an absolute `https://` name is kept, `http://` is upgraded, and
+     * every other scheme (`file:`, `data:`, `javascript:`, …) or protocol-relative
+     * `//host/…` name is demoted to a repo-relative path — a hostile or sloppy
+     * index can never make MJ Store fetch an APK/icon over cleartext or off-repo
+     * through a scheme the downloader would honour.
      */
-    private fun resolve(source: MjSource, name: String): String =
-        if (name.startsWith("https://")) name else if (name.startsWith("http://")) "https://" + name.removePrefix("http://")
-        else source.repoUrl.trimEnd('/') + "/" + name.trimStart('/')
+    private fun resolve(source: MjSource, name: String): String {
+        val n = name.trim()
+        return when {
+            n.startsWith("https://", ignoreCase = true) -> "https://" + n.substring(8)
+            n.startsWith("http://", ignoreCase = true) -> "https://" + n.substring(7)
+            else -> source.repoUrl.trimEnd('/') + "/" +
+                n.replace('\\', '/').trimStart('/')
+                    .replace(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:"), "")
+                    .trimStart('/')
+        }
+    }
+
+    /** Metadata links (source code, website, changelog): HTTPS only, `http://` upgraded, anything else dropped. */
+    private fun httpsUrlOrNull(raw: String): String? {
+        val n = raw.trim()
+        return when {
+            n.startsWith("https://", ignoreCase = true) -> "https://" + n.substring(8)
+            n.startsWith("http://", ignoreCase = true) -> "https://" + n.substring(7)
+            else -> null
+        }
+    }
 
     /** F-Droid descriptions carry light HTML/markdown; the detail screen renders plain text. */
     private fun cleanText(raw: String): String = raw
@@ -328,6 +352,11 @@ object MjSources {
     private const val MAX_INDEX_BYTES = 96L * 1024 * 1024
 
     private fun downloadIndex(source: MjSource): String {
+        // HTTPS-only, and HttpURLConnection does not follow https→http redirects,
+        // so a downgrade redirect surfaces as a non-200 failure below, never cleartext.
+        if (!source.indexUrl.startsWith("https://", ignoreCase = true)) {
+            throw IOException("${source.name} index: refusing non-HTTPS repo URL")
+        }
         val conn = (URI(source.indexUrl).toURL().openConnection() as HttpURLConnection).apply {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS

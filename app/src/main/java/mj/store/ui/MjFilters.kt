@@ -6,13 +6,16 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -69,11 +72,11 @@ fun List<AppItem>.mjFiltered(f: MjFilter, installed: Set<String>): List<AppItem>
 fun MjFilterBar(filter: MjFilter, onChange: (MjFilter) -> Unit) {
     Row(
         Modifier.horizontalScroll(rememberScrollState())
-            .padding(horizontal = Mj.Margin, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = Mj.Margin, vertical = Mj.Space4),
+        horizontalArrangement = Arrangement.spacedBy(Mj.Space8),
     ) {
         MjSort.entries.forEach { sort ->
-            FilterChip(sort.label, filter.sort == sort) { onChange(filter.copy(sort = sort)) }
+            FilterChip(sort.label, filter.sort == sort, Role.RadioButton) { onChange(filter.copy(sort = sort)) }
         }
         FilterChip("Hide installed", filter.hideInstalled) {
             onChange(filter.copy(hideInstalled = !filter.hideInstalled))
@@ -88,16 +91,24 @@ fun MjFilterBar(filter: MjFilter, onChange: (MjFilter) -> Unit) {
 }
 
 @Composable
-private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun FilterChip(
+    label: String, selected: Boolean, role: Role = Role.Checkbox, onClick: () -> Unit,
+) {
     val c = LocalMj.current
     val bg by animateColorAsState(if (selected) c.pillBg else c.chipBg, label = "fchip")
     Box(
-        Modifier.clip(CircleShape).background(bg).pressScale(onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.height(Mj.TouchTarget)
+            .pressScale(label = label, role = role, selected = selected, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            color = if (selected) (if (c.dark) Color.Black else Color.White) else c.ink,
-        )
+        Box(
+            Modifier.clip(CircleShape).background(bg)
+                .padding(horizontal = Mj.Space16, vertical = Mj.Space8),
+        ) {
+            Text(
+                label, fontSize = Mj.TextCaption, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                color = if (selected) (if (c.dark) Color.Black else Color.White) else c.ink,
+            )
+        }
     }
 }

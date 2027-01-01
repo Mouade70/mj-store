@@ -1,7 +1,9 @@
 package mj.store.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -17,6 +19,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import com.orion.store.R
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.os.Build
@@ -25,33 +28,138 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * MJ Store design tokens — written from zero for v2.0.0.
+ * MJ Store design tokens v5 — the single source of truth for every screen
+ * (Today / Apps / Games / TV / Search / Library / Detail / Settings).
+ * Screens must reference these tokens, never raw dp/sp literals.
  *
- * Measurements (Copy Any UI / Apple HIG method, original MJ identity):
- * 20dp page margins, 34sp large title, 22sp section title, 17sp headline,
- * 15sp body, 13sp subhead, 12sp caption; 44dp minimum touch targets;
- * 62dp chart artwork, 54dp row artwork; cards 22dp radius, artwork 14dp
- * squircle radius, pills fully round; Liquid Glass only on floating chrome
- * (tab bar, search field, detail back button) — content stays solid.
- * Canvas #F5F5F7 light / #000000 dark, ink #1D1D1F, accent MJ red #E31B23,
- * link blue #0071E3. No purple anywhere. No emoji icons.
+ * Spacing scale 4-40dp, type scale 32/28/22/18/15/13/12sp (Inter, OFL,
+ * tuned to SF metrics — see [MjFontFamily]), radii 8/12/16/20/24/28,
+ * artwork 40/48/56/72/104dp, navigation bar 64dp, minimum touch target
+ * 48dp (visual pills may be smaller, their hit area never is).
+ * Liquid Glass only on floating chrome; content stays solid. MJ red
+ * accent, blue links, no purple, no emoji icons. Light/dark/dynamic
+ * color and RTL are handled here and in [MjLayout], not per screen.
  */
 object Mj {
     val Red = Color(0xFFE31B23)
     val Blue = Color(0xFF0071E3)
-    // Measured tokens (390x844 reference): one spacing scale everywhere.
-    val Margin = 16.dp          // page margin
-    val TitleSize = 28.sp       // large title
-    val SectionSize = 20.sp     // section title
-    val CardRadius = 16.dp
-    val ArtSize = 56.dp         // chart/row artwork
-    val ArtRadius = 12.dp
-    val TabHeight = 64.dp
-    val TabRadius = 32.dp
-    val TabMargin = 16.dp
-    val GetHeight = 32.dp
-    val BottomPadding = 112.dp  // >= tab footprint (64+14) + breathing room
+
+    // Spacing scale (4-40dp).
+    val Space4 = 4.dp
+    val Space8 = 8.dp
+    val Space12 = 12.dp
+    val Space16 = 16.dp
+    val Space20 = 20.dp
+    val Space24 = 24.dp
+    val Space32 = 32.dp
+    val Space40 = 40.dp
+    val Margin = Space16            // page margin, every screen
+
+    // Type scale (sp): display / title / section / subhead / body / caption / footnote.
+    val TextDisplay = 32.sp
+    val TextTitle = 28.sp
+    val TextSection = 22.sp
+    val TextSubhead = 18.sp
+    val TextBody = 15.sp
+    val TextCaption = 13.sp
+    val TextFootnote = 12.sp
+    val TitleSize = TextTitle
+    val SectionSize = TextSection
+
+    // Radii.
+    val RadiusXs = 8.dp
+    val RadiusS = 12.dp
+    val RadiusM = 16.dp
+    val RadiusL = 20.dp
+    val RadiusXl = 24.dp
+    val RadiusSheet = 28.dp
+    val RadiusPill = 999.dp
+    val CardRadius = RadiusL
+    val ArtRadius = RadiusS
+
+    // Artwork sizes.
+    val ArtXs = 40.dp
+    val ArtSmall = 48.dp
+    val ArtSize = 56.dp             // chart/row artwork
+    val ArtLarge = 72.dp            // hero artwork
+    val ArtDetail = 104.dp          // detail header artwork
+    val HeroHeightCompact = 128.dp  // compact hero art band (was 164dp)
+    val HeroHeightWide = 152.dp
+    val ScreenshotWidth = 216.dp
+    val ScreenshotHeight = 384.dp
+
+    // Navigation + touch.
+    val NavHeight = 64.dp           // floating bottom bar height
+    val NavRadius = 32.dp
+    val NavMargin = Space16
+    val NavBottomGap = 14.dp        // gap between bar and safe-area bottom
+    val RailWidth = 88.dp           // medium/expanded navigation rail
+    val TouchTarget = 48.dp         // minimum hit area, every control
+    val GetHeight = 32.dp           // GET pill visual height (hit area 48dp)
+    val IconSize = 22.dp
+    val IconSizeSmall = 18.dp
+
+    // Adaptive breakpoints (window width) + centered content caps.
+    val BreakpointMedium = 600.dp
+    val BreakpointExpanded = 840.dp
+    val ContentMaxMedium = 840.dp
+    val ContentMaxExpanded = 1040.dp
+
+    /** Static fallback; live value comes from [MjLayout.bottomPadding]. */
+    val BottomPadding = NavHeight + NavBottomGap + Space24
 }
+
+/** Window-size classes driving the adaptive shell. */
+enum class MjWindowClass { COMPACT, MEDIUM, EXPANDED }
+
+/**
+ * Adaptive layout state computed once in the root (BoxWithConstraints +
+ * window insets) and read by every screen: compact gets the floating
+ * bottom bar, medium/expanded get a navigation rail and centered
+ * max-width content, grids widen with the window, and bottom content
+ * padding always clears the floating chrome (bar + safe area + OTA
+ * banner) so nothing is ever hidden underneath it.
+ */
+data class MjLayout(
+    val windowClass: MjWindowClass = MjWindowClass.COMPACT,
+    val columns: Int = 1,
+    val contentMaxWidth: Dp = Dp.Infinity,
+    val bottomPadding: Dp = Mj.BottomPadding,
+    val detailBottomPadding: Dp = Mj.Space32,
+) {
+    val compact get() = windowClass == MjWindowClass.COMPACT
+    val heroHeight get() = if (compact) Mj.HeroHeightCompact else Mj.HeroHeightWide
+
+    companion object {
+        fun forWidth(width: Dp, bottomInset: Dp, otaBannerVisible: Boolean): MjLayout {
+            val cls = when {
+                width >= Mj.BreakpointExpanded -> MjWindowClass.EXPANDED
+                width >= Mj.BreakpointMedium -> MjWindowClass.MEDIUM
+                else -> MjWindowClass.COMPACT
+            }
+            val banner = if (otaBannerVisible) 88.dp else 0.dp
+            return MjLayout(
+                windowClass = cls,
+                columns = when (cls) {
+                    MjWindowClass.COMPACT -> 1
+                    MjWindowClass.MEDIUM -> 2
+                    MjWindowClass.EXPANDED -> 3
+                },
+                contentMaxWidth = when (cls) {
+                    MjWindowClass.COMPACT -> Dp.Infinity
+                    MjWindowClass.MEDIUM -> Mj.ContentMaxMedium
+                    MjWindowClass.EXPANDED -> Mj.ContentMaxExpanded
+                },
+                bottomPadding = if (cls == MjWindowClass.COMPACT)
+                    Mj.NavHeight + Mj.NavBottomGap + bottomInset + Mj.Space24 + banner
+                else Mj.Space32 + bottomInset + banner,
+                detailBottomPadding = Mj.Space32 + bottomInset,
+            )
+        }
+    }
+}
+
+val LocalMjLayout = staticCompositionLocalOf { MjLayout() }
 
 data class MjColors(
     val dark: Boolean,
@@ -114,16 +222,26 @@ fun MjTheme(themeSetting: String, dynamicColor: Boolean = false, content: @Compo
         onBackground = c.ink, onSurface = c.ink, onSurfaceVariant = c.secondary,
     )
     val type = Typography(
-        displayLarge = mjText(28, FontWeight.Bold, 34, -0.5f),
-        headlineMedium = mjText(20, FontWeight.Bold, 25, -0.3f),
-        titleMedium = mjText(16, FontWeight.SemiBold, 21, -0.2f),
-        bodyLarge = mjText(16, FontWeight.Normal, 22, -0.2f),
-        bodyMedium = mjText(14, FontWeight.Normal, 19, -0.1f),
-        bodySmall = mjText(12, FontWeight.Normal, 16, 0f),
-        labelSmall = mjText(11, FontWeight.SemiBold, 14, 0.1f),
+        displayLarge = mjText(32, FontWeight.Bold, 38, -0.6f),
+        headlineLarge = mjText(28, FontWeight.Bold, 34, -0.5f),
+        headlineMedium = mjText(22, FontWeight.Bold, 28, -0.3f),
+        titleLarge = mjText(18, FontWeight.SemiBold, 24, -0.2f),
+        titleMedium = mjText(15, FontWeight.SemiBold, 20, -0.1f),
+        bodyLarge = mjText(15, FontWeight.Normal, 21, -0.1f),
+        bodyMedium = mjText(15, FontWeight.Normal, 21, -0.1f),
+        bodySmall = mjText(13, FontWeight.Normal, 18, 0f),
+        labelMedium = mjText(13, FontWeight.SemiBold, 18, 0f),
+        labelSmall = mjText(12, FontWeight.SemiBold, 16, 0.1f),
+    )
+    val shapes = Shapes(
+        extraSmall = RoundedCornerShape(Mj.RadiusXs),
+        small = RoundedCornerShape(Mj.RadiusS),
+        medium = RoundedCornerShape(Mj.RadiusM),
+        large = RoundedCornerShape(Mj.RadiusL),
+        extraLarge = RoundedCornerShape(Mj.RadiusSheet),
     )
     CompositionLocalProvider(LocalMj provides c, LocalTextStyle provides type.bodyMedium) {
-        MaterialTheme(colorScheme = scheme, typography = type, content = content)
+        MaterialTheme(colorScheme = scheme, typography = type, shapes = shapes, content = content)
     }
 }
 
