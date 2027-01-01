@@ -7,11 +7,12 @@ resolves app releases directly from their upstream sources (GitHub, GitLab and
 Codeberg), and installs and updates them on-device — with the source of every
 download visible instead of hidden behind a private backend.
 
-> **Status:** MJ Store 1.0.0 is in preparation. This repository is planned to be
-> published at [github.com/Mouade70/mj-store](https://github.com/Mouade70/mj-store);
-> until the first release is published there, build from source (see
-> [Building](#building)). There are no MJ Store screenshots yet — screenshots
-> will be added from a real MJ Store build, not reused from upstream.
+> **Status:** MJ Store 1.1.0 — iOS 26 / App Store-inspired redesign, catalog
+> loading fixes, de-Orion links and OTA updates from this repository's
+> [Releases](https://github.com/Mouade70/mj-store/releases). Download the APK
+> from Releases or build from source (see [Building](#building)). There are
+> no MJ Store screenshots yet — screenshots will be added from a real MJ
+> Store build, not reused from upstream.
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Platform: Android](https://img.shields.io/badge/Platform-Android%207.0%2B-green.svg)](#requirements)
