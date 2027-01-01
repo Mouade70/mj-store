@@ -10,9 +10,10 @@ MJ Store browses a public catalog of open-source apps, resolves releases
 directly from their original sources (GitHub, GitLab, Codeberg), and installs
 and updates them on-device. Every download shows where it comes from.
 
-> **Status:** MJ Store 2.2.0 — organized divisions (Movies, Music, Developer
-> Tools, Customize Your Phone, TV, Games and more), smooth spring motion
-> everywhere, a new geometric icon, and MJ Music featured inside the store.
+> **Status:** MJ Store 3.1.0 — organized divisions, opaque Liquid Glass tab bar,
+> artwork hero cards, Material Symbols icons and Lottie animation
+> (licensed ready-made pieces, see [CREDITS.md](CREDITS.md)), and
+> MJ Music featured inside the store.
 > Download the APK from [Releases](https://github.com/Mouade70/mj-store/releases).
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
@@ -40,7 +41,7 @@ Design: light-first iOS 26 / App Store editorial language with MJ identity —
 large titles that collapse on scroll, floating Liquid Glass tab bar, spring
 tab/detail transitions, card press feedback, staggered list entrances.
 Dark mode and RTL are supported. No purple, no emoji icons. See
-[DESIGN.md](DESIGN.md).
+[DESIGN.md](DESIGN.md) and the [Figma design file](https://www.figma.com/design/5bGPiiPDNlOYLVptpeM3Dq).
 
 ## Engine
 

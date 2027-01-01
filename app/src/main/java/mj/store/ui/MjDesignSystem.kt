@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -27,20 +26,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
 
 /**
  * MJ Design System v3 — Material 3 is only the technical base.
@@ -60,72 +58,39 @@ fun Modifier.mjGlass(radius: Dp, tint: Color, border: Color): Modifier {
 }
 
 /** Liquid Glass note: real backdrop blur needs content capture and janks
- *  over scrolling lists, so MJ glass = layered tint/gradient/hairline. */
+ *  over scrolling lists, so MJ glass = near-opaque layered tint/gradient/
+ *  hairline (95% alpha) over a canvas scrim — text behind floating chrome
+ *  is never readable. */
 
-/** Animated MJ logo — geometric M/J bag strokes draw in, handle springs.
- *  This is the in-app animated identity (launcher icons cannot animate on
- *  Android; splash uses the same mark via core-splashscreen). */
+/** Animated MJ logo — ready-made Airbnb Lottie runtime (Apache-2.0, see
+ *  CREDITS.md) playing the shipped mj_logo_animation.json asset, instead of
+ *  hand-drawn Canvas strokes. Launcher icons cannot animate on Android;
+ *  splash uses the same mark via core-splashscreen. */
 @Composable
 fun MjAnimatedLogo(size: Dp = 96.dp, loop: Boolean = true) {
-    val transition = rememberInfiniteTransition(label = "mj-logo")
-    val t by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(if (loop) 2600 else 900, easing = LinearEasing),
-            if (loop) RepeatMode.Reverse else RepeatMode.Restart,
-        ), label = "draw",
+    val composition by rememberLottieComposition(
+        LottieCompositionSpec.Asset("mj_logo_animation.json")
     )
-    val c = LocalMj.current
+    val progress by animateLottieCompositionAsState(
+        composition,
+        iterations = if (loop) LottieConstants.IterateForever else 1,
+        isPlaying = composition != null,
+    )
     Box(
         Modifier.size(size).clip(RoundedCornerShape(size * 0.28f))
             .background(Brush.linearGradient(listOf(Color(0xFF0A0A0C), Color(0xFF1C1C22)))),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(size * 0.72f)) {
-            val w = this.size.width; val h = this.size.height
-            val stroke = w * 0.085f
-            val p = t.coerceIn(0f, 1f)
-            // Bag body
-            drawRoundRect(
-                brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFD9D9E3))),
-                topLeft = Offset(w * 0.14f, h * 0.30f),
-                size = Size(w * 0.72f, h * 0.60f),
-                cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
-                style = Stroke(width = stroke),
-            )
-            // Handle arc (draws with progress)
-            drawArc(
-                color = Mj.Red, startAngle = 180f, sweepAngle = 180f * p,
-                useCenter = false,
-                topLeft = Offset(w * 0.30f, h * 0.08f),
-                size = Size(w * 0.40f, h * 0.36f),
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-            // M strokes
-            val m = Path().apply {
-                moveTo(w * 0.30f, h * 0.72f); lineTo(w * 0.30f, h * 0.48f)
-                lineTo(w * 0.44f, h * 0.62f); lineTo(w * 0.56f, h * 0.48f)
-                lineTo(w * 0.56f, h * 0.72f)
-            }
-            drawPath(m, Mj.Red, style = Stroke(width = stroke * 0.9f, cap = StrokeCap.Round))
-            // J dot + stem
-            drawLine(
-                Color.White, Offset(w * 0.70f, h * 0.48f), Offset(w * 0.70f, h * 0.68f),
-                strokeWidth = stroke * 0.9f, cap = StrokeCap.Round,
-            )
-            drawArc(
-                color = Color.White, startAngle = 0f, sweepAngle = 180f * p, useCenter = false,
-                topLeft = Offset(w * 0.58f, h * 0.56f), size = Size(w * 0.24f, h * 0.24f),
-                style = Stroke(width = stroke * 0.9f, cap = StrokeCap.Round),
-            )
-            if (c.dark) drawCircle(Mj.Red.copy(alpha = 0.18f), radius = w * 0.46f, center = center)
+        if (composition != null) {
+            LottieAnimation(composition, { progress }, Modifier.size(size * 0.92f))
+        } else {
+            Text("MJ", color = Color.White, fontWeight = FontWeight.Bold,
+                fontSize = (size.value * 0.34f).sp)
         }
     }
 }
 
-/** Lottie-style loading: animated logo + shimmering editorial skeleton rows.
- *  (Lottie runtime added when dependency resolves; this Canvas equivalent
- *  keeps APK lean and never blocks on a JSON parse.) */
+/** Loading: Lottie MJ logo + shimmering editorial skeleton rows. */
 @Composable
 fun MjLoadingState(title: String = "Loading the catalog…") {
     val c = LocalMj.current

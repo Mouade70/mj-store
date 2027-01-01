@@ -58,7 +58,7 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
             .sortedByDescending { it.downloadCount ?: 0L }.take(10)
     }
     Box(Modifier.fillMaxSize().background(c.canvas)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = MjBottomPadding)) {
             item {
                 Row(
                     Modifier.fillMaxWidth().statusBarsPadding()
@@ -119,8 +119,8 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
             item {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 24.dp)
-                        .clip(RoundedCornerShape(20.dp)).background(c.card)
-                        .border(0.5.dp, c.hairline, RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
+                        .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
                         .padding(vertical = 16.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
@@ -179,8 +179,8 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
             item {
                 Column(
                     Modifier.padding(horizontal = Mj.Margin)
-                        .clip(RoundedCornerShape(20.dp)).background(c.card)
-                        .border(0.5.dp, c.hairline, RoundedCornerShape(20.dp)),
+                        .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
+                        .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius)),
                 ) {
                     InfoRow("Developer", app.author)
                     if (pkg.isNotEmpty()) { HairlineDivider(18.dp); InfoRow("Package", pkg) }
@@ -207,8 +207,8 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                 item {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 22.dp)
-                            .clip(RoundedCornerShape(20.dp)).background(c.card)
-                            .border(0.5.dp, c.hairline, RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
+                            .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
                             .clickable { vm.uninstall(app) }
                             .padding(horizontal = 18.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,

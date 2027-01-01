@@ -2,141 +2,51 @@ package mj.store.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathBuilder
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.unit.dp
 
-/** Original geometric line icons drawn for MJ Store (24dp grid, 1.8 stroke). No emoji, no copied assets. */
+/**
+ * Ready-made icons: Google Material Symbols (outlined, 24px), used under the
+ * Apache License 2.0. Source: https://github.com/google/material-design-icons
+ * (symbols/web/<name>/materialsymbolsoutlined/<name>_24px.svg), fetched
+ * 2027-01-01; only the SVG path data is embedded, tinted at use site.
+ * See CREDITS.md. No hand-drawn icon paths.
+ */
 object MjIcons {
-    private fun icon(name: String, filled: Boolean = false, block: PathBuilder.() -> Unit): ImageVector =
-        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
-            path(
-                fill = if (filled) SolidColor(Color.Black) else null,
-                stroke = if (filled) null else SolidColor(Color.Black),
-                strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
-                pathBuilder = block,
-            )
+    // Material Symbols SVGs use a 960-unit viewport with y in [-960, 0].
+    private fun symbol(name: String, pathData: String): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 960f, 960f).apply {
+            group(translationY = 960f) {
+                addPath(
+                    pathData = PathParser().parsePathString(pathData).toNodes(),
+                    fill = SolidColor(Color.Black),
+                )
+            }
         }.build()
 
-    val Today = icon("today") {
-        moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(4f, 19f); close()
-        moveTo(4f, 9.5f); lineTo(20f, 9.5f)
-        moveTo(8f, 3f); lineTo(8f, 6.5f); moveTo(16f, 3f); lineTo(16f, 6.5f)
-        moveTo(7.5f, 13f); lineTo(12f, 13f); moveTo(7.5f, 16f); lineTo(15f, 16f)
-    }
-    val Apps = icon("apps") {
-        moveTo(4.5f, 4.5f); lineTo(10.5f, 4.5f); lineTo(10.5f, 10.5f); lineTo(4.5f, 10.5f); close()
-        moveTo(13.5f, 4.5f); lineTo(19.5f, 4.5f); lineTo(19.5f, 10.5f); lineTo(13.5f, 10.5f); close()
-        moveTo(4.5f, 13.5f); lineTo(10.5f, 13.5f); lineTo(10.5f, 19.5f); lineTo(4.5f, 19.5f); close()
-        moveTo(13.5f, 13.5f); lineTo(19.5f, 13.5f); lineTo(19.5f, 19.5f); lineTo(13.5f, 19.5f); close()
-    }
-    val Games = icon("games") {
-        moveTo(7f, 8f); lineTo(17f, 8f)
-        curveTo(19.5f, 8f, 21f, 10.5f, 20.4f, 14f)
-        curveTo(19.9f, 16.8f, 16.8f, 17.4f, 15.2f, 15.4f)
-        lineTo(14.2f, 14.2f); lineTo(9.8f, 14.2f); lineTo(8.8f, 15.4f)
-        curveTo(7.2f, 17.4f, 4.1f, 16.8f, 3.6f, 14f)
-        curveTo(3f, 10.5f, 4.5f, 8f, 7f, 8f); close()
-        moveTo(8f, 10.8f); lineTo(8f, 13.2f); moveTo(6.8f, 12f); lineTo(9.2f, 12f)
-        moveTo(15.6f, 11f); lineTo(15.61f, 11f); moveTo(17.4f, 12.8f); lineTo(17.41f, 12.8f)
-    }
-    val Search = icon("search") {
-        moveTo(11f, 4.5f)
-        curveTo(14.6f, 4.5f, 17.5f, 7.4f, 17.5f, 11f)
-        curveTo(17.5f, 14.6f, 14.6f, 17.5f, 11f, 17.5f)
-        curveTo(7.4f, 17.5f, 4.5f, 14.6f, 4.5f, 11f)
-        curveTo(4.5f, 7.4f, 7.4f, 4.5f, 11f, 4.5f); close()
-        moveTo(16f, 16f); lineTo(20.5f, 20.5f)
-    }
-    val Library = icon("library") {
-        moveTo(5f, 4f); lineTo(19f, 4f); lineTo(19f, 20f); lineTo(5f, 20f); close()
-        moveTo(9f, 4f); lineTo(9f, 20f)
-        moveTo(13f, 8f); lineTo(16.5f, 8f); moveTo(13f, 12f); lineTo(16.5f, 12f)
-    }
-    val Tv = icon("tv") {
-        moveTo(3.5f, 6.5f); lineTo(20.5f, 6.5f); lineTo(20.5f, 17f); lineTo(3.5f, 17f); close()
-        moveTo(9f, 20.5f); lineTo(15f, 20.5f); moveTo(12f, 17f); lineTo(12f, 20.5f)
-        moveTo(10.2f, 9.8f); lineTo(15f, 11.75f); lineTo(10.2f, 13.7f); close()
-    }
-    val Film = icon("film") {
-        moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(4f, 19f); close()
-        moveTo(8f, 5f); lineTo(8f, 19f); moveTo(16f, 5f); lineTo(16f, 19f)
-        moveTo(4f, 9.5f); lineTo(8f, 9.5f); moveTo(4f, 14.5f); lineTo(8f, 14.5f)
-        moveTo(16f, 9.5f); lineTo(20f, 9.5f); moveTo(16f, 14.5f); lineTo(20f, 14.5f)
-    }
-    val Music = icon("music") {
-        moveTo(9f, 18.5f); lineTo(9f, 6f); lineTo(19f, 4f); lineTo(19f, 16.5f)
-        moveTo(9f, 9f); lineTo(19f, 7f)
-        moveTo(6.2f, 18.5f)
-        curveTo(6.2f, 17.1f, 7.5f, 16f, 9f, 16f)
-        curveTo(10.5f, 16f, 11.8f, 17.1f, 11.8f, 18.5f)
-        curveTo(11.8f, 19.9f, 10.5f, 21f, 9f, 21f)
-        curveTo(7.5f, 21f, 6.2f, 19.9f, 6.2f, 18.5f); close()
-    }
-    val Code = icon("code") {
-        moveTo(8.5f, 7f); lineTo(4f, 12f); lineTo(8.5f, 17f)
-        moveTo(15.5f, 7f); lineTo(20f, 12f); lineTo(15.5f, 17f)
-        moveTo(13.5f, 4.5f); lineTo(10.5f, 19.5f)
-    }
-    val Wand = icon("wand") {
-        moveTo(5f, 19f); lineTo(15.5f, 8.5f)
-        moveTo(17.5f, 3.5f); lineTo(17.5f, 6.5f); moveTo(16f, 5f); lineTo(19f, 5f)
-        moveTo(20.5f, 9f); lineTo(20.5f, 11.5f); moveTo(19.25f, 10.25f); lineTo(21.75f, 10.25f)
-    }
-    val ChevronBack = icon("back") { moveTo(14.5f, 5f); lineTo(8f, 12f); lineTo(14.5f, 19f) }
-    val ChevronNext = icon("next") { moveTo(9.5f, 5f); lineTo(16f, 12f); lineTo(9.5f, 19f) }
-    val Star = icon("star", filled = true) {
-        moveTo(12f, 3.2f); lineTo(14.5f, 8.6f); lineTo(20.3f, 9.3f); lineTo(16f, 13.2f)
-        lineTo(17.2f, 18.9f); lineTo(12f, 16.1f); lineTo(6.8f, 18.9f); lineTo(8f, 13.2f)
-        lineTo(3.7f, 9.3f); lineTo(9.5f, 8.6f); close()
-    }
-    val Download = icon("download") {
-        moveTo(12f, 4f); lineTo(12f, 15f); moveTo(7f, 10.5f); lineTo(12f, 15.5f); lineTo(17f, 10.5f)
-        moveTo(4.5f, 19.5f); lineTo(19.5f, 19.5f)
-    }
-    val Heart = icon("heart") {
-        moveTo(12f, 20f)
-        curveTo(5f, 15.5f, 3.5f, 11.5f, 5.2f, 8.2f)
-        curveTo(6.8f, 5.2f, 10.8f, 5.4f, 12f, 8f)
-        curveTo(13.2f, 5.4f, 17.2f, 5.2f, 18.8f, 8.2f)
-        curveTo(20.5f, 11.5f, 19f, 15.5f, 12f, 20f); close()
-    }
-    val HeartFilled = icon("heart-filled", filled = true) {
-        moveTo(12f, 20f)
-        curveTo(5f, 15.5f, 3.5f, 11.5f, 5.2f, 8.2f)
-        curveTo(6.8f, 5.2f, 10.8f, 5.4f, 12f, 8f)
-        curveTo(13.2f, 5.4f, 17.2f, 5.2f, 18.8f, 8.2f)
-        curveTo(20.5f, 11.5f, 19f, 15.5f, 12f, 20f); close()
-    }
-    val Share = icon("share") {
-        moveTo(12f, 15f); lineTo(12f, 4f); moveTo(7.5f, 8f); lineTo(12f, 3.5f); lineTo(16.5f, 8f)
-        moveTo(6f, 12f); lineTo(5f, 12f); lineTo(5f, 20f); lineTo(19f, 20f); lineTo(19f, 12f); lineTo(18f, 12f)
-    }
-    val Refresh = icon("refresh") {
-        moveTo(19.5f, 12f)
-        curveTo(19.5f, 16.1f, 16.1f, 19.5f, 12f, 19.5f)
-        curveTo(7.9f, 19.5f, 4.5f, 16.1f, 4.5f, 12f)
-        curveTo(4.5f, 7.9f, 7.9f, 4.5f, 12f, 4.5f)
-        curveTo(14.6f, 4.5f, 16.8f, 5.8f, 18.2f, 7.8f)
-        moveTo(18.6f, 3.8f); lineTo(18.4f, 8.2f); lineTo(14.2f, 7.6f)
-    }
-    val Close = icon("close") { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
-    val Check = icon("check") { moveTo(4.5f, 12.5f); lineTo(9.5f, 17.5f); lineTo(19.5f, 6.5f) }
-    val Trash = icon("trash") {
-        moveTo(4.5f, 6.5f); lineTo(19.5f, 6.5f); moveTo(9.5f, 6.5f); lineTo(9.5f, 4f); lineTo(14.5f, 4f); lineTo(14.5f, 6.5f)
-        moveTo(6.5f, 6.5f); lineTo(7.5f, 20f); lineTo(16.5f, 20f); lineTo(17.5f, 6.5f)
-    }
-    val External = icon("external") {
-        moveTo(10f, 5f); lineTo(5f, 5f); lineTo(5f, 19f); lineTo(19f, 19f); lineTo(19f, 14f)
-        moveTo(14f, 5f); lineTo(19f, 5f); lineTo(19f, 10f); moveTo(19f, 5f); lineTo(12f, 12f)
-    }
-    val Bag = icon("bag") {
-        moveTo(5.5f, 8f); lineTo(18.5f, 8f); lineTo(17.4f, 20f); lineTo(6.6f, 20f); close()
-        moveTo(9f, 10.5f); lineTo(9f, 7f)
-        curveTo(9f, 5f, 10.3f, 3.8f, 12f, 3.8f)
-        curveTo(13.7f, 3.8f, 15f, 5f, 15f, 7f); lineTo(15f, 10.5f)
-    }
+    val Today = symbol("calendar_month", "M200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm0 0v-80 80Zm280 240q-17 0-28.5-11.5T440-440q0-17 11.5-28.5T480-480q17 0 28.5 11.5T520-440q0 17-11.5 28.5T480-400Zm-160 0q-17 0-28.5-11.5T280-440q0-17 11.5-28.5T320-480q17 0 28.5 11.5T360-440q0 17-11.5 28.5T320-400Zm320 0q-17 0-28.5-11.5T600-440q0-17 11.5-28.5T640-480q17 0 28.5 11.5T680-440q0 17-11.5 28.5T640-400ZM480-240q-17 0-28.5-11.5T440-280q0-17 11.5-28.5T480-320q17 0 28.5 11.5T520-280q0 17-11.5 28.5T480-240Zm-160 0q-17 0-28.5-11.5T280-280q0-17 11.5-28.5T320-320q17 0 28.5 11.5T360-280q0 17-11.5 28.5T320-240Zm320 0q-17 0-28.5-11.5T600-280q0-17 11.5-28.5T640-320q17 0 28.5 11.5T680-280q0 17-11.5 28.5T640-240Z")
+    val Apps = symbol("grid_view", "M120-520v-320h320v320H120Zm0 400v-320h320v320H120Zm400-400v-320h320v320H520Zm0 400v-320h320v320H520ZM200-600h160v-160H200v160Zm400 0h160v-160H600v160Zm0 400h160v-160H600v160Zm-400 0h160v-160H200v160Zm400-400Zm0 240Zm-240 0Zm0-240Z")
+    val Games = symbol("sports_esports", "M182-200q-51 0-79-35.5T82-322l42-300q9-60 53.5-99T282-760h396q60 0 104.5 39t53.5 99l42 300q7 51-21 86.5T778-200q-21 0-39-7.5T706-230l-90-90H344l-90 90q-15 15-33 22.5t-39 7.5Zm16-86 114-114h336l114 114q2 2 16 6 11 0 17.5-6.5T800-304l-44-308q-4-29-26-48.5T678-680H282q-30 0-52 19.5T204-612l-44 308q-2 11 4.5 17.5T182-280q2 0 16-6Zm482-154q17 0 28.5-11.5T720-480q0-17-11.5-28.5T680-520q-17 0-28.5 11.5T640-480q0 17 11.5 28.5T680-440Zm-80-120q17 0 28.5-11.5T640-600q0-17-11.5-28.5T600-640q-17 0-28.5 11.5T560-600q0 17 11.5 28.5T600-560ZM310-440h60v-70h70v-60h-70v-70h-60v70h-70v60h70v70Zm170-40Z")
+    val Tv = symbol("live_tv", "m380-340 280-180-280-180v360Zm-60 220v-80H160q-33 0-56.5-23.5T80-280v-480q0-33 23.5-56.5T160-840h640q33 0 56.5 23.5T880-760v480q0 33-23.5 56.5T800-200H640v80H320ZM160-280h640v-480H160v480Zm0 0v-480 480Z")
+    val Search = symbol("search", "M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z")
+    val Library = symbol("library_books", "M400-400h160v-80H400v80Zm0-120h320v-80H400v80Zm0-120h320v-80H400v80Zm-80 400q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320Zm0-80h480v-480H320v480ZM160-80q-33 0-56.5-23.5T80-160v-560h80v560h560v80H160Zm160-720v480-480Z")
+    val Film = symbol("movie", "m160-800 80 160h120l-80-160h80l80 160h120l-80-160h80l80 160h120l-80-160h120q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800Zm0 240v320h640v-320H160Zm0 0v320-320Z")
+    val Music = symbol("music_note", "M400-120q-66 0-113-47t-47-113q0-66 47-113t113-47q23 0 42.5 5.5T480-418v-422h240v160H560v400q0 66-47 113t-113 47Z")
+    val Code = symbol("code", "M320-240 80-480l240-240 57 57-184 184 183 183-56 56Zm320 0-57-57 184-184-183-183 56-56 240 240-240 240Z")
+    val Wand = symbol("palette", "M480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 32.5-156t88-127Q256-817 330-848.5T488-880q80 0 151 27.5t124.5 76q53.5 48.5 85 115T880-518q0 115-70 176.5T640-280h-74q-9 0-12.5 5t-3.5 11q0 12 15 34.5t15 51.5q0 50-27.5 74T480-80Zm0-400Zm-220 40q26 0 43-17t17-43q0-26-17-43t-43-17q-26 0-43 17t-17 43q0 26 17 43t43 17Zm120-160q26 0 43-17t17-43q0-26-17-43t-43-17q-26 0-43 17t-17 43q0 26 17 43t43 17Zm200 0q26 0 43-17t17-43q0-26-17-43t-43-17q-26 0-43 17t-17 43q0 26 17 43t43 17Zm120 160q26 0 43-17t17-43q0-26-17-43t-43-17q-26 0-43 17t-17 43q0 26 17 43t43 17ZM480-160q9 0 14.5-5t5.5-13q0-14-15-33t-15-57q0-42 29-67t71-25h70q66 0 113-38.5T800-518q0-121-92.5-201.5T488-800q-136 0-232 93t-96 227q0 133 93.5 226.5T480-160Z")
+    val ChevronBack = symbol("chevron_left", "M560-240 320-480l240-240 56 56-184 184 184 184-56 56Z")
+    val ChevronNext = symbol("chevron_right", "M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z")
+    val Star = symbol("star", "m354-287 126-76 126 77-33-144 111-96-146-13-58-136-58 135-146 13 111 97-33 143ZM233-120l65-281L80-590l288-25 112-265 112 265 288 25-218 189 65 281-247-149-247 149Zm247-350Z")
+    val Download = symbol("download", "M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z")
+    val Heart = symbol("favorite", "m480-120-58-52q-101-91-167-157T150-447.5Q111-500 95.5-544T80-634q0-94 63-157t157-63q52 0 99 22t81 62q34-40 81-62t99-22q94 0 157 63t63 157q0 46-15.5 90T810-447.5Q771-395 705-329T538-172l-58 52Zm0-108q96-86 158-147.5t98-107q36-45.5 50-81t14-70.5q0-60-40-100t-100-40q-47 0-87 26.5T518-680h-76q-15-41-55-67.5T300-774q-60 0-100 40t-40 100q0 35 14 70.5t50 81q36 45.5 98 107T480-228Zm0-273Z")
+    val HeartFilled = symbol("favorite", "m480-120-58-52q-101-91-167-157T150-447.5Q111-500 95.5-544T80-634q0-94 63-157t157-63q52 0 99 22t81 62q34-40 81-62t99-22q94 0 157 63t63 157q0 46-15.5 90T810-447.5Q771-395 705-329T538-172l-58 52Zm0-108q96-86 158-147.5t98-107q36-45.5 50-81t14-70.5q0-60-40-100t-100-40q-47 0-87 26.5T518-680h-76q-15-41-55-67.5T300-774q-60 0-100 40t-40 100q0 35 14 70.5t50 81q36 45.5 98 107T480-228Zm0-273Z")
+    val Share = symbol("ios_share", "M240-40q-33 0-56.5-23.5T160-120v-440q0-33 23.5-56.5T240-640h120v80H240v440h480v-440H600v-80h120q33 0 56.5 23.5T800-560v440q0 33-23.5 56.5T720-40H240Zm200-280v-447l-64 64-56-57 160-160 160 160-56 57-64-64v447h-80Z")
+    val Refresh = symbol("refresh", "M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z")
+    val Close = symbol("close", "m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z")
+    val Check = symbol("check", "M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z")
+    val Trash = symbol("delete", "M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z")
+    val External = symbol("open_in_new", "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h560v-280h80v280q0 33-23.5 56.5T760-120H200Zm188-212-56-56 372-372H560v-80h280v280h-80v-144L388-332Z")
+    val Bag = symbol("shopping_bag", "M240-80q-33 0-56.5-23.5T160-160v-480q0-33 23.5-56.5T240-720h80q0-66 47-113t113-47q66 0 113 47t47 113h80q33 0 56.5 23.5T800-640v480q0 33-23.5 56.5T720-80H240Zm0-80h480v-480h-80v80q0 17-11.5 28.5T600-520q-17 0-28.5-11.5T560-560v-80H400v80q0 17-11.5 28.5T360-520q-17 0-28.5-11.5T320-560v-80h-80v480Zm160-560h160q0-33-23.5-56.5T480-800q-33 0-56.5 23.5T400-720ZM240-160v-480 480Z")
 }

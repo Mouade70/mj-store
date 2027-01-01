@@ -15,8 +15,8 @@ android {
         applicationId = "app.mjstore.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 6
-        versionName = "3.0.0"
+        versionCode = 7
+        versionName = "3.1.0"
         // Include x86_64 alongside ARM ABIs for Waydroid, Chromebooks, and x86_64 Android devices
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
@@ -68,6 +68,13 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+    // Ready-made animation runtime (Airbnb Lottie, Apache-2.0, see CREDITS.md)
+    implementation("com.airbnb.android:lottie-compose:6.7.1") {
+        // Compose API needs neither AppCompat (only LottieAnimationView does)
+        // nor okio 1.x (OkHttp already brings okio 3)
+        exclude(group = "androidx.appcompat", module = "appcompat")
+        exclude(group = "com.squareup.okio", module = "okio")
+    }
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
     implementation("com.squareup.okhttp3:okhttp:5.5.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:5.5.0")

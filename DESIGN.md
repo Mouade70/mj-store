@@ -106,3 +106,19 @@ adaptive + monochrome + animated splash + in-app animated logo.
 Launcher icons cannot animate on Android.
 Perf: Coil optimized URLs matching warm-up, sized requests remembered,
 profileinstaller, glass without blur, spring press deferred to graphicsLayer.
+
+## v3.1.0 — screenshot fixes + ready-made pieces
+Measured tokens in `Mj` (MjTheme.kt): 20dp margin, 34sp title, 22sp
+section, 22dp card radius, 58/14dp artwork, tab 64h/32r/16 margin,
+GET 32h, 140dp bottom padding on every LazyColumn. Glass is near-opaque
+(95%) over a canvas scrim so scrolling text is never readable behind
+the tab bar. Hero = artwork only, title below image (no screenshot
+text collisions). Light editorial default; dark = layered blue-black.
+Icons: Google Material Symbols path data (Apache-2.0). Animation:
+Airbnb Lottie runtime (Apache-2.0) + own MJ logo JSON. Images: Coil.
+All credits/licenses in CREDITS.md.
+
+Figma design file (measurements reference, 390x844): https://www.figma.com/design/5bGPiiPDNlOYLVptpeM3Dq
+Canva icon: `docs/screenshots/mj-icon-canva.png` (1024px) applied to all
+mipmap densities, adaptive foreground/background/monochrome, splash
+(black background) and repo assets via `tools/gen_canva_icon.py`.

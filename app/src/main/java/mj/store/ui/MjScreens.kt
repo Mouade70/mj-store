@@ -187,68 +187,48 @@ private fun HeroCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit)
     val c = LocalMj.current
     val accent = MjSections.accentFor(app)
     val isMj = app.id == MjFeatured.music.id
-    val shot = if (isMj) app.screenshots.firstOrNull() else null
+    // v3.1.0: artwork-only hero, title BELOW the image. The MJ Music player
+    // screenshot carried its own text that collided with FROM MJ / the title
+    // (screenshot bug), so no screenshot and no text overlay in the hero.
     Column(
         Modifier.fillMaxWidth()
             .shadow(16.dp, RoundedCornerShape(Mj.CardRadius), ambientColor = Color.Black.copy(alpha = .16f))
             .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
+            .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
             .pressScale { onOpen(app) },
     ) {
-        Box(Modifier.fillMaxWidth().height(300.dp)) {
-            if (shot != null) {
-                AsyncImage(shot, app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = .62f)), startY = 340f,
-                        )
-                    )
-                )
-            } else {
-                // Editorial artwork hero: no ugly cropped login screenshots.
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.linearGradient(
-                            listOf(accent, accent.copy(alpha = .55f), Color(0xFF101013)),
-                        )
-                    )
-                )
-                Box(Modifier.align(Alignment.Center)) { AppArtwork(app, 118.dp, 28.dp) }
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = .55f)), startY = 380f,
-                        )
-                    )
-                )
-            }
-            Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-                Text(
-                    if (isMj) "FROM MJ" else app.category.uppercase(),
-                    color = Color.White.copy(alpha = .85f),
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-                )
-                Text(
-                    app.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 32.sp,
-                )
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            Modifier.fillMaxWidth().height(228.dp).background(
+                Brush.linearGradient(listOf(accent, accent.copy(alpha = .55f), Color(0xFF101013)))
+            ),
+            contentAlignment = Alignment.Center,
         ) {
-            AppArtwork(app, 48.dp, 12.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(app.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            AppArtwork(app, 112.dp, 26.dp)
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 16.dp, bottom = 18.dp)) {
+            Text(
+                if (isMj) "FROM MJ" else app.category.uppercase(),
+                color = Mj.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                app.name, color = c.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 30.sp,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                app.description.ifBlank { app.category }, color = c.secondary, fontSize = 14.sp,
+                lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GetPill(vm, app)
+                Spacer(Modifier.width(12.dp))
                 Text(
-                    app.description.ifBlank { app.category }, color = c.secondary, fontSize = 13.sp,
+                    if (isMj) "By MJ" else app.author, color = c.secondary, fontSize = 13.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            GetPill(vm, app, compact = true)
         }
     }
 }
@@ -258,13 +238,13 @@ private fun SmallCard(vm: MainViewModel, app: AppItem, accent: Color, onOpen: (A
     val c = LocalMj.current
     Column(
         Modifier.width(152.dp)
-            .shadow(8.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = .10f))
-            .clip(RoundedCornerShape(20.dp)).background(c.card)
-            .border(0.5.dp, c.hairline, RoundedCornerShape(20.dp))
+            .shadow(8.dp, RoundedCornerShape(Mj.CardRadius), ambientColor = Color.Black.copy(alpha = .10f))
+            .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
+            .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
             .pressScale { onOpen(app) }.padding(14.dp),
     ) {
         Box {
-            AppArtwork(app, 62.dp, 16.dp)
+            AppArtwork(app, Mj.ArtSize, Mj.ArtRadius)
             Box(
                 Modifier.align(Alignment.BottomEnd).size(10.dp).clip(CircleShape)
                     .background(accent).border(1.5.dp, c.card, CircleShape),
@@ -395,8 +375,8 @@ private fun DivisionRow(section: MjSection, count: Int, onClick: () -> Unit) {
     }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Mj.Margin, vertical = 5.dp)
-            .clip(RoundedCornerShape(18.dp)).background(c.card)
-            .border(0.5.dp, c.hairline, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
+            .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
             .pressScale(onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -547,7 +527,7 @@ fun LibraryScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 26.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Updates", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Updates", color = c.ink, fontSize = Mj.SectionSize, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (updates.isNotEmpty()) {
                     Text("Update All", color = Mj.Blue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { vm.updateAllNow(updates) }.padding(6.dp))
@@ -583,8 +563,8 @@ fun LibraryScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
         item {
             Column(
                 Modifier.padding(horizontal = Mj.Margin)
-                    .clip(RoundedCornerShape(20.dp)).background(c.card)
-                    .border(0.5.dp, c.hairline, RoundedCornerShape(20.dp)),
+                    .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
+                    .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius)),
             ) {
                 SettingsRow("Appearance", themeLabel(vm.s.theme)) {
                     val next = when (vm.s.theme) { "light" -> "dark"; "dark" -> "system"; else -> "light" }

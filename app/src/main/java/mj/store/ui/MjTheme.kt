@@ -34,9 +34,18 @@ import androidx.compose.ui.platform.LocalContext
 object Mj {
     val Red = Color(0xFFE31B23)
     val Blue = Color(0xFF0071E3)
-    val Margin = 20.dp
+    // Measured tokens (390x844 reference): one spacing scale everywhere.
+    val Margin = 20.dp          // page margin
+    val TitleSize = 34.sp       // large title
+    val SectionSize = 22.sp     // section title
     val CardRadius = 22.dp
+    val ArtSize = 58.dp         // chart/row artwork
     val ArtRadius = 14.dp
+    val TabHeight = 64.dp
+    val TabRadius = 32.dp
+    val TabMargin = 16.dp
+    val GetHeight = 32.dp
+    val BottomPadding = 140.dp  // >= tab footprint (64+14) + breathing room
 }
 
 data class MjColors(
@@ -62,17 +71,21 @@ private val Light = MjColors(
     dark = false,
     canvas = Color(0xFFF5F5F7), card = Color(0xFFFFFFFF), cardAlt = Color(0xFFECECF0),
     ink = Color(0xFF1D1D1F), secondary = Color(0xFF6E6E73), tertiary = Color(0xFFAEAEB2),
-    hairline = Color(0x1A000000), glass = Color(0xB8FFFFFF), glassBorder = Color(0x33000000),
+    // Glass is near-opaque (95%): content scrolling behind the tab bar must
+    // never be readable through it (v3.0.0 screenshot bug at 72% alpha).
+    hairline = Color(0x1A000000), glass = Color(0xF2FFFFFF), glassBorder = Color(0x1F000000),
     pillBg = Color(0xFF1D1D1F), getBg = Color(0xFFE8E8ED), getInk = Color(0xFF0071E3),
     chipBg = Color(0xFFE8E8ED),
 )
+// Polished dark (v3.1.0): layered blue-black surfaces instead of flat pure
+// black, brighter secondary text, near-opaque glass. Light stays default.
 private val Dark = MjColors(
     dark = true,
-    canvas = Color(0xFF000000), card = Color(0xFF1C1C1E), cardAlt = Color(0xFF2C2C2E),
-    ink = Color(0xFFF5F5F7), secondary = Color(0xFF98989F), tertiary = Color(0xFF636366),
-    hairline = Color(0x26FFFFFF), glass = Color(0xB81C1C1E), glassBorder = Color(0x33FFFFFF),
-    pillBg = Color(0xFFF5F5F7), getBg = Color(0xFF2C2C2E), getInk = Color(0xFF2997FF),
-    chipBg = Color(0xFF2C2C2E),
+    canvas = Color(0xFF0B0B10), card = Color(0xFF1B1B22), cardAlt = Color(0xFF282833),
+    ink = Color(0xFFF7F7FA), secondary = Color(0xFFA9A9B6), tertiary = Color(0xFF747482),
+    hairline = Color(0x2EFFFFFF), glass = Color(0xF21B1B22), glassBorder = Color(0x40FFFFFF),
+    pillBg = Color(0xFFF5F5F7), getBg = Color(0xFF2E2E3A), getInk = Color(0xFF6CB8FF),
+    chipBg = Color(0xFF26262F),
 )
 
 @Composable

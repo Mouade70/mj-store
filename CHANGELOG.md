@@ -1,3 +1,23 @@
+## 3.1.0
+
+- Tab bar no longer shows content through it: near-opaque glass (95%),
+  canvas scrim behind the bar, 140dp bottom content padding on every
+  screen (detail included), tab bar measured 64dp high / 32dp radius /
+  16dp margin with equal-width tabs
+- Hero cards: artwork-only image, kicker/title/description below the
+  image — the MJ Music player screenshot text no longer collides with
+  FROM MJ / the title
+- One measured spacing scale (390x844 reference): 20dp margins, 34sp
+  title, 22sp sections, 22dp card radius, 58dp/14dp artwork, 32dp GET
+- Light editorial stays the default; dark theme polished (layered
+  blue-black surfaces, brighter secondary text, opaque glass)
+- New Canva MJ icon (1024px) on all densities, adaptive
+  foreground/background/monochrome, splash and repo assets
+- Ready-made licensed pieces instead of hand-drawn: Material Symbols
+  icons (Google, Apache-2.0) replace hand-drawn vectors, Airbnb Lottie
+  (Apache-2.0) plays the MJ logo animation instead of Canvas strokes;
+  Coil artwork crossfades. See CREDITS.md
+
 ## 2.2.0 — Real OTA
 
 - Real self-update (OTA) from GitHub Releases of Mouade70/mj-store: auto-check on launch, manual check in Library, update banner with progress.

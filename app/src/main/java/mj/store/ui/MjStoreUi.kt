@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.crossfade
 import com.orion.store.data.AppItem
 import com.orion.store.data.Defaults
 import com.orion.store.data.Platform
@@ -105,7 +106,7 @@ enum class MjTab(val label: String, val icon: ImageVector) {
 }
 
 /** Content bottom padding so the floating glass bar never overlaps content. */
-val MjBottomPadding = 132.dp
+val MjBottomPadding = Mj.BottomPadding // 140dp, see Mj tokens
 
 /** Card/row press feedback: quick spring scale down, settle back on release. */
 @Composable
@@ -174,6 +175,20 @@ fun MjRoot(vm: MainViewModel) {
                                 }
                             }
                         }
+                    }
+                    // Scrim: content fades into the canvas before it reaches
+                    // the floating bar, so text is never readable behind it.
+                    Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().height(150.dp).background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, c.canvas.copy(alpha = .94f)),
+                                )
+                            )
+                        )
                     }
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom,
                         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -260,12 +275,13 @@ private fun GlassTabBar(tab: MjTab, updateCount: Int, onTab: (MjTab) -> Unit) {
     val c = LocalMj.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
-        Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-            .shadow(18.dp, RoundedCornerShape(32.dp), ambientColor = Color.Black.copy(alpha = .18f))
-            .mjGlass(32.dp, c.glass, c.glassBorder)
+        Modifier.padding(horizontal = Mj.TabMargin).padding(bottom = 14.dp)
+            .fillMaxWidth().height(Mj.TabHeight)
+            .shadow(18.dp, RoundedCornerShape(Mj.TabRadius), ambientColor = Color.Black.copy(alpha = .18f))
+            .mjGlass(Mj.TabRadius, c.glass, c.glassBorder)
             .padding(6.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             MjTab.entries.forEach { t ->
                 val selected = t == tab
                 val bg by animateColorAsState(if (selected) c.pillBg else Color.Transparent, label = "pill")
@@ -273,14 +289,14 @@ private fun GlassTabBar(tab: MjTab, updateCount: Int, onTab: (MjTab) -> Unit) {
                 val tabScale by animateFloatAsState(if (selected) 1.08f else 1f,
                     spring(stiffness = 420f, dampingRatio = 0.72f), label = "tabScale")
                 Box(
-                    Modifier.clip(RoundedCornerShape(26.dp)).background(bg)
-                        .pressScale { onTab(t) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    Modifier.weight(1f).fillMaxSize()
+                        .clip(RoundedCornerShape(26.dp)).background(bg)
+                        .pressScale { onTab(t) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box {
-                            Icon(t.icon, t.label, tint = fg, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = tabScale; scaleY = tabScale })
+                            Icon(t.icon, t.label, tint = fg, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = tabScale; scaleY = tabScale })
                             if (t == MjTab.LIBRARY && updateCount > 0) {
                                 Box(
                                     Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp)
@@ -318,7 +334,7 @@ fun AppArtwork(app: AppItem, size: androidx.compose.ui.unit.Dp, radius: androidx
             val request = remember(app.icon, px) {
                 coil3.request.ImageRequest.Builder(ctx)
                     .data(com.orion.store.data.optimizedImageUrl(app.icon, px, px))
-                    .size(px)
+                    .size(px).crossfade(true)
                     .build()
             }
             AsyncImage(
@@ -350,7 +366,7 @@ fun GetPill(vm: MainViewModel, app: AppItem, compact: Boolean = false) {
     }
     val animatedProgress by animateFloatAsState(progress ?: 0f, tween(280), label = "dl")
     Box(
-        Modifier.clip(CircleShape)
+        Modifier.height(Mj.GetHeight).clip(CircleShape)
             .background(if (hasUpdate || downloading) Mj.Red else c.getBg)
             .animateContentSize(spring(stiffness = 420f, dampingRatio = 0.85f))
             .pressScale {
@@ -364,7 +380,7 @@ fun GetPill(vm: MainViewModel, app: AppItem, compact: Boolean = false) {
                     else -> vm.download(app)
                 }
             }
-            .padding(horizontal = if (compact) 16.dp else 22.dp, vertical = if (compact) 6.dp else 8.dp),
+            .padding(horizontal = if (compact) 16.dp else 22.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (downloading) {
@@ -409,7 +425,7 @@ fun formatCount(n: Long): String = when {
 fun SectionHeader(title: String, subtitle: String? = null) {
     val c = LocalMj.current
     Column(Modifier.padding(horizontal = Mj.Margin).padding(top = 26.dp, bottom = 12.dp)) {
-        Text(title, color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
+        Text(title, color = c.ink, fontSize = Mj.SectionSize, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
         if (subtitle != null) Text(subtitle, color = c.secondary, fontSize = 14.sp)
     }
 }
@@ -424,7 +440,7 @@ fun LargeTitle(title: String, kicker: String? = null, collapse: Float = 0f, trai
     ) {
         Column(Modifier.weight(1f)) {
             if (kicker != null) Text(kicker.uppercase(), color = c.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-            Text(title, color = c.ink, fontSize = (34f - 9f * collapse.coerceIn(0f, 1f)).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1)
+            Text(title, color = c.ink, fontSize = (Mj.TitleSize.value - 9f * collapse.coerceIn(0f, 1f)).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1)
         }
         trailing?.invoke()
     }
@@ -442,7 +458,7 @@ fun ChartRow(vm: MainViewModel, rank: Int?, app: AppItem, onOpen: (AppItem) -> U
             Text("$rank", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.width(30.dp), textAlign = TextAlign.Start)
         }
-        AppArtwork(app, 58.dp)
+        AppArtwork(app, Mj.ArtSize)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(app.name, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
