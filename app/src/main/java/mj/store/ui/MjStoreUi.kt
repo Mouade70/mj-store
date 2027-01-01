@@ -5,7 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -93,7 +98,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import coil3.request.crossfade
 import com.orion.store.data.AppItem
 import com.orion.store.data.Defaults
 import com.orion.store.data.Platform
@@ -481,6 +485,65 @@ private fun MjNavItem(
 
 // ---------------------------------------------------------------- shared
 
+/**
+ * Canonical icon decode size for a display size. Bucketing (instead of size*3 per call site)
+ * means the same app reuses one memory/disk entry across rows, cards and hero, and matches
+ * the catalog warm-up in MainViewModel (192) — no duplicate downloads, no blank re-decode
+ * when navigating. Detail (104dp) gets the larger bucket so it never upscales a row icon.
+ */
+internal fun artworkPx(size: androidx.compose.ui.unit.Dp): Int = when {
+    size.value <= 64f -> 192
+    size.value <= 80f -> 256
+    else -> 384
+}
+
+/** Deterministic, purple-free tint per app name: same placeholder colour on every surface. */
+private fun artworkTint(name: String): Color {
+    val palette = listOf(
+        Color(0xFFE5484D), Color(0xFFF76B15), Color(0xFFFFB224), Color(0xFF30A46C),
+        Color(0xFF12A594), Color(0xFF0091FF), Color(0xFF3E63DD), Color(0xFFE93D82),
+    )
+    return palette[(name.hashCode() and Int.MAX_VALUE) % palette.size]
+}
+
+/**
+ * Never-blank artwork placeholder: tinted initial, plus a shimmer sweep while loading.
+ * Rendered under the image, so loading/error/blank-icon all show this instead of an
+ * empty tile; removed once the official icon succeeds (stops the animation too).
+ */
+@Composable
+fun MjArtworkPlaceholder(name: String, fontSize: androidx.compose.ui.unit.TextUnit, shimmer: Boolean) {
+    val c = LocalMj.current
+    val tint = artworkTint(name)
+    Box(
+        Modifier.fillMaxSize()
+            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.22f), c.cardAlt))),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (shimmer) {
+            val transition = rememberInfiniteTransition(label = "artShimmer")
+            val x by transition.animateFloat(
+                -1f, 2f,
+                infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
+                label = "artShimmerX",
+            )
+            Box(
+                Modifier.fillMaxWidth(0.55f).fillMaxHeight()
+                    .offset(x = (x * 72f).dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, Color.White.copy(alpha = 0.35f), Color.Transparent),
+                        ),
+                    ),
+            )
+        }
+        Text(
+            name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?",
+            color = c.secondary, fontWeight = FontWeight.Bold, fontSize = fontSize,
+        )
+    }
+}
+
 @Composable
 fun AppArtwork(
     app: AppItem, size: androidx.compose.ui.unit.Dp,
@@ -488,30 +551,38 @@ fun AppArtwork(
     decorative: Boolean = false,
 ) {
     val c = LocalMj.current
+    // 0 = loading, 1 = success, 2 = error/blank. Keyed by icon+bucket so a recycled row
+    // never inherits the previous app's state.
+    val px = artworkPx(size)
+    var state by remember(app.icon, px) { mutableStateOf(if (app.icon.isBlank()) 2 else 0) }
     Box(
         Modifier.size(size).clip(RoundedCornerShape(radius)).background(c.cardAlt)
             .border(0.5.dp, c.hairline, RoundedCornerShape(radius)),
         contentAlignment = Alignment.Center,
     ) {
+        if (state != 1) {
+            MjArtworkPlaceholder(app.name, (size.value * 0.42f).sp, shimmer = state == 0)
+        }
         if (app.icon.isNotBlank()) {
             val ctx = LocalContext.current
-            val px = (size.value * 3).toInt().coerceIn(96, 512)
             // Same optimized URL the catalog warm-up prefetches -> cache hits,
             // downsampled WebP instead of full-size originals while scrolling.
+            // (wsrv/Play CDN also rasterise SVG sources, so no SVG decoder is needed.)
             val request = remember(app.icon, px) {
                 coil3.request.ImageRequest.Builder(ctx)
                     .data(com.orion.store.data.optimizedImageUrl(app.icon, px, px))
-                    .size(px).crossfade(true)
+                    // Crossfade comes from the ImageLoader (180ms, off in Lite).
+                    .size(px)
                     .build()
             }
             AsyncImage(
                 model = request,
                 contentDescription = if (decorative) null else app.name, modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+                onLoading = { state = 0 },
+                onSuccess = { state = 1 },
+                onError = { state = 2 },
             )
-        } else {
-            Text(app.name.take(1).uppercase(), color = c.secondary, fontWeight = FontWeight.Bold,
-                fontSize = (size.value * 0.42f).sp)
         }
     }
 }

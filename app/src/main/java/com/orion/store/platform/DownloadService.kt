@@ -48,7 +48,8 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicLongArray
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 enum class DlStatus { RUNNING, SUCCESSFUL, FAILED }
 data class Dl(
@@ -59,10 +60,17 @@ data class Dl(
     val queued: Boolean = false,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
+    /** Smoothed transfer rate in bytes per second. 0 while queued, stalled, finished or failed. */
+    val speedBytesPerSec: Long = 0L,
+    /** Parallel range segments in use: 8-16 for a split download, 1 for a plain stream, 0 before it starts. */
+    val segments: Int = 0,
 )
 
 /** Download engine ported from AppTrackerPlugin.DownloadTask: Range resume, 3 retries, html/4xx fail fast, .tmp then rename.
- *  Big files from servers that take ranges come down over [PARTS] connections at once: CDNs like GitHub's cap speed per connection. */
+ *  Big files from servers that take ranges come down over many connections at once: CDNs like GitHub's cap speed per connection.
+ *  The split path is a clean-room, Prism-style engine written in Kotlin (Prism itself is a Rust desktop app with no
+ *  Android build, so none of its code is used): adaptive 8-16 segments by file size, work-stealing segment splits,
+ *  and segment state persisted on disk so a download resumes after the process dies. See docs/PRISM_ENGINE.md. */
 object Downloads {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -76,29 +84,166 @@ object Downloads {
     }
     /** HTTP/2 would multiplex the parts onto one connection, which is exactly the cap being dodged. */
     private val h1 by lazy { client.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build() }
-    private const val PARTS = 4
+    private const val MIN_SEGMENTS = 8
+    private const val MAX_SEGMENTS = 16
     private const val MIN_SPLIT = 4L shl 20
+    /** A segment is only split for a thief when both halves stay at least this big. */
+    private const val MIN_STEAL = 512L shl 10
+
+    /** How many parallel range segments a file of [total] bytes gets: bigger files, more connections, capped so a
+     *  segment never starts smaller than [MIN_STEAL]. 1 means "do not split, use one plain stream". */
+    internal fun segmentsFor(total: Long): Int = when {
+        total < MIN_SPLIT -> 1
+        total < 16L shl 20 -> MIN_SEGMENTS
+        total < 64L shl 20 -> 10
+        total < 256L shl 20 -> 12
+        total < 1L shl 30 -> 14
+        else -> MAX_SEGMENTS
+    }.coerceAtMost((total / MIN_STEAL).toInt().coerceAtLeast(1))
     val state = MutableStateFlow<Map<String, Dl>>(emptyMap())
     private val gate = DownloadGate(Settings().maxDownloads)
     /** How many downloads run at once. The others wait for their turn. */
     var limit by gate::limit
     private enum class R { OK, RETRY, FATAL }
 
-    /** A file coming down in [PARTS] parts and how far each one got. It stays after a failed download, so the next try
-     *  fetches only what is missing. A restart of Orion forgets it, and [init] then deletes the file it belongs to. */
-    private class Parts(val url: String, val tag: String?, val total: Long) {
-        private val step = total / PARTS
-        private val got = AtomicLongArray(PARTS)
-        fun end(i: Int) = if (i == PARTS - 1) total - 1 else (i + 1) * step - 1
-        fun next(i: Int) = i * step + got.get(i)
-        fun add(i: Int, n: Int) { got.addAndGet(i, n.toLong()) }
-        fun done() = (0 until PARTS).sumOf { got.get(it) }
-        fun missing() = (0 until PARTS).filter { next(it) <= end(it) }
+    private enum class SegState { QUEUED, ACTIVE, DONE, FAILED }
+
+    /** One byte range of a split download. [got] counts bytes written to disk from [start]; it only ever grows, and
+     *  only under [Parts.lock] after the write, so persisted state never claims bytes that are not in the file.
+     *  [end] shrinks when an idle worker steals the tail (see [Parts.claim]); the owner notices on its next read. */
+    private class Seg(val start: Long, @Volatile var end: Long, initialGot: Long) {
+        val got = AtomicLong(initialGot)
+        var state = SegState.QUEUED // guarded by Parts.lock
+        fun next() = start + got.get()
+        fun remaining() = (end - next() + 1).coerceAtLeast(0)
+        fun complete() = next() > end
+    }
+
+    /** A file coming down in segments and how far each one got. It stays after a failed download, and its state is
+     *  persisted next to the data file (see [saveParts]), so the next try - even after Orion was killed - fetches
+     *  only what is missing. */
+    private class Parts(val url: String, val tag: String?, val total: Long, initial: List<Seg>) {
+        val lock = Any()
+        private val segs = initial.sortedBy { it.start }.toMutableList() // guarded by lock
+        /** Segment layout or progress changed since the last [saveParts]. */
+        @Volatile var dirty = false
+        fun done(): Long = synchronized(lock) { segs.sumOf { it.got.get() } }
+        fun segmentCount(): Int = synchronized(lock) { segs.size }
+        fun snapshot(): List<Triple<Long, Long, Long>> = synchronized(lock) { segs.map { Triple(it.start, it.end, it.got.get()) } }
         /** Whether the server still has the same file. Without a tag to tell, the link has to be the same one. */
         fun fits(url: String, tag: String?, total: Long) = total == this.total && tag == this.tag && (tag != null || url == this.url)
+        /** A new split() session: unfinished segments queue up again, finished ones stay finished. */
+        fun beginSession() = synchronized(lock) { segs.forEach { it.state = if (it.complete()) SegState.DONE else SegState.QUEUED } }
+        fun finish(seg: Seg) = synchronized(lock) { seg.state = if (seg.complete()) SegState.DONE else SegState.FAILED }
+
+        /** The next segment for an idle worker, or null when there is nothing worth taking. Queued segments go first;
+         *  when none are left, the worker steals the second half of the largest still-running segment (dynamic
+         *  splitting), so one slow connection cannot hold up the tail of the file. The victim keeps its first half:
+         *  its [Seg.end] shrinks under the lock, and because writes are accounted under the same lock, no byte is
+         *  ever written or counted twice - at most one read buffer the victim already fetched past the split point
+         *  is discarded and re-fetched by the thief. Returning null is safe: remaining only shrinks, so a segment
+         *  that is not worth stealing now never becomes worth stealing later, and owners always finish their own. */
+        fun claim(): Seg? = synchronized(lock) {
+            segs.firstOrNull { it.state == SegState.QUEUED && !it.complete() }?.let { it.state = SegState.ACTIVE; return@synchronized it }
+            val victim = segs.filter { it.state == SegState.ACTIVE }.maxByOrNull { it.remaining() } ?: return@synchronized null
+            val rem = victim.remaining()
+            if (rem < 2 * MIN_STEAL) return@synchronized null
+            val splitAt = victim.next() + rem / 2
+            val stolen = Seg(splitAt, victim.end, 0).apply { state = SegState.ACTIVE }
+            victim.end = splitAt - 1
+            dirty = true
+            segs.add(segs.indexOfFirst { it.start > splitAt }.takeIf { it >= 0 } ?: segs.size, stolen)
+            stolen
+        }
+
+        companion object {
+            /** Equal segments across the whole file; the last one takes the remainder. */
+            fun fresh(url: String, tag: String?, total: Long): Parts {
+                val n = segmentsFor(total); val step = total / n
+                return Parts(url, tag, total, (0 until n).map { i -> Seg(i * step, if (i == n - 1) total - 1 else (i + 1) * step - 1, 0) })
+            }
+        }
     }
     private val parts = ConcurrentHashMap<String, Parts>()
     private fun partsFile(name: String) = File(dir(), "$name.parts")
+    private fun partsStateFile(name: String) = File(dir(), "$name.parts.state")
+
+    /** The on-disk form of [Parts]: which file it belongs to and how far each segment got, as
+     *  (start, end, got) triples covering [0, total) with no gaps or overlaps. The link is hashed, as in [Origin]. */
+    internal data class PartsState(val total: Long, val tag: String?, val linkHash: String, val segments: List<Triple<Long, Long, Long>>)
+
+    internal fun encodePartsState(s: PartsState): String = buildString {
+        appendLine("mj-prism-1"); appendLine(s.total); appendLine(s.tag.orEmpty()); appendLine(s.linkHash)
+        s.segments.forEach { appendLine("${it.first} ${it.second} ${it.third}") }
+    }
+
+    /** Null for anything malformed: a state file that does not describe one contiguous file is never trusted. */
+    internal fun decodePartsState(text: String): PartsState? = runCatching {
+        val lines = text.trimEnd('\n', '\r').lines()
+        if (lines.size < 5 || lines[0] != "mj-prism-1") return@runCatching null
+        val total = lines[1].toLong()
+        if (total < MIN_SPLIT) return@runCatching null
+        val tag = lines[2].ifEmpty { null }
+        val linkHash = lines[3]
+        if (linkHash.length != 64 || linkHash.any { it !in '0'..'9' && it !in 'a'..'f' }) return@runCatching null
+        val segs = lines.drop(4).map { line ->
+            val f = line.split(' ')
+            if (f.size != 3) return@runCatching null
+            Triple(f[0].toLong(), f[1].toLong(), f[2].toLong())
+        }
+        if (segs.isEmpty() || segs.size > 100_000) return@runCatching null
+        var expect = 0L
+        for ((start, end, got) in segs) {
+            if (start != expect || end < start || end >= total || got < 0 || got > end - start + 1) return@runCatching null
+            expect = end + 1
+        }
+        if (expect != total) return@runCatching null
+        PartsState(total, tag, linkHash, segs)
+    }.getOrNull()
+
+    /** Persists segment state so resume survives process death. The snapshot is taken before the data file is
+     *  synced, so the state never claims bytes that were not already written when it was taken. */
+    private fun saveParts(name: String, file: Parts) {
+        try {
+            val snap = file.snapshot()
+            file.dirty = false // writes after the snapshot set it again and are saved next time
+            RandomAccessFile(partsFile(name), "rw").use { it.fd.sync() }
+            val text = encodePartsState(PartsState(file.total, file.tag, Origin.linkId(file.url), snap))
+            val tmp = File(dir(), "$name.parts.state.tmp")
+            java.io.FileOutputStream(tmp).use { it.write(text.toByteArray()); it.channel.force(true) }
+            if (!tmp.renameTo(partsStateFile(name))) { tmp.copyTo(partsStateFile(name), overwrite = true); tmp.delete() }
+        } catch (e: Exception) {
+            file.dirty = true // try again on the next tick / exit
+        }
+    }
+
+    /** Segment state left by an earlier run, but only when it still describes the file the server has now
+     *  (same total, same tag, or - with no tag to tell - the same link) and the data file is intact. */
+    private fun loadParts(name: String, url: String, tag: String?, total: Long): Parts? {
+        if (partsFile(name).length() != total) return null
+        val s = decodePartsState(runCatching { partsStateFile(name).readText() }.getOrDefault("")) ?: return null
+        if (s.total != total || s.tag != tag || (tag == null && s.linkHash != Origin.linkId(url))) return null
+        return Parts(url, tag, total, s.segments.map { Seg(it.first, it.second, it.third) })
+    }
+
+    /** Smoothed bytes-per-second from (bytes done, time) samples: an exponential average, so the number a user
+     *  reads does not jump with every buffer. Sampling with no progress decays it towards 0. */
+    private class SpeedMeter {
+        private var lastAt = 0L; private var lastBytes = 0L; private var ema = 0.0
+        @Synchronized fun sample(bytes: Long, now: Long = System.currentTimeMillis()): Long {
+            if (lastAt == 0L || bytes < lastBytes) { lastAt = now; lastBytes = bytes; ema = 0.0; return 0 }
+            val dt = now - lastAt
+            if (dt < 250) return ema.toLong()
+            val inst = (bytes - lastBytes) * 1000.0 / dt
+            lastAt = now; lastBytes = bytes
+            ema = if (ema == 0.0) inst else ema * 0.7 + inst * 0.3
+            return ema.toLong()
+        }
+        @Synchronized fun reset() { lastAt = 0; lastBytes = 0; ema = 0.0 }
+    }
+    private val meters = ConcurrentHashMap<String, SpeedMeter>()
+    private fun meter(name: String) = meters.getOrPut(name) { SpeedMeter() }
+
     /** Which file a half-finished `.tmp` belongs to. On disk, because the `.tmp` outlives a restart of Orion too. */
     private class Origin(val tag: String, val total: Long, val link: String) {
         /** Without a tag to tell, the link has to be the same one, as in [Parts.fits]. */
@@ -119,7 +264,7 @@ object Downloads {
     private fun dropTemp(name: String) { File(dir(), "$name.tmp").delete(); originFile(name).delete() }
     private fun tagOf(r: Response) = r.header("ETag") ?: r.header("Last-Modified")
     private fun totalOf(r: Response) = r.header("Content-Range")?.substringAfter('/')?.toLongOrNull()
-    private fun dropParts(name: String) { parts.remove(name); partsFile(name).delete() }
+    private fun dropParts(name: String) { parts.remove(name); partsFile(name).delete(); partsStateFile(name).delete(); File(dir(), "$name.parts.state.tmp").delete() }
 
     /** For entry points that start without the store (the APK installer sheet): the folder only, no cleanup of other downloads. */
     fun attach(ctx: Context) { if (!::app.isInitialized) app = ctx.applicationContext }
@@ -129,7 +274,21 @@ object Downloads {
         runCatching {
             File(dir(), ".nomedia").createNewFile()
             dir().listFiles { f -> f.name.startsWith("MJStore_") && f.name.endsWith(".apk") && f.name != keep && !jobs.containsKey(f.name) }?.forEach { it.delete() }
-            dir().listFiles { f -> f.name.endsWith(".parts") && f.name.removeSuffix(".parts").let { !jobs.containsKey(it) && !parts.containsKey(it) } }?.forEach { it.delete() }
+            // A split download resumes after a restart from its .parts data + .parts.state pair. Either file
+            // without a valid partner is an orphan (left by a crash, a cancel, or an older Orion) and goes.
+            dir().listFiles()?.let { files ->
+                files.filter { it.name.endsWith(".parts.state.tmp") && !jobs.containsKey(it.name.removeSuffix(".parts.state.tmp")) }.forEach { it.delete() }
+                files.filter { it.name.endsWith(".parts") }.forEach { f ->
+                    val base = f.name.removeSuffix(".parts")
+                    val keep = jobs.containsKey(base) || parts.containsKey(base) ||
+                        decodePartsState(runCatching { partsStateFile(base).readText() }.getOrDefault(""))?.total == f.length()
+                    if (!keep) { f.delete(); partsStateFile(base).delete() }
+                }
+                files.filter { it.name.endsWith(".parts.state") }.forEach { f ->
+                    val base = f.name.removeSuffix(".parts.state")
+                    if (!partsFile(base).exists() && !jobs.containsKey(base)) f.delete()
+                }
+            }
         }
     }
 
@@ -150,10 +309,18 @@ object Downloads {
         if (file(fileName) == null) throw NativeError("INVALID_FILE_NAME")
         if (jobs.containsKey(fileName)) return fileName
         cancelled -= fileName
-        state.update { it + (fileName to Dl(fileName)) }
+        val turn = if (urgent) null else gate.join()
+        // Queued and (for a resumed split download) already-downloaded bytes are true from the first emission,
+        // so the queue never shows a waiting download as running or a resumed one as starting from zero.
+        val known = parts[fileName]
+        meter(fileName).reset()
+        state.update { it + (fileName to Dl(fileName,
+            progress = known?.let { (it.done() * 100 / it.total).toInt() } ?: 0,
+            queued = turn != null && !turn.isCompleted,
+            downloadedBytes = known?.done() ?: 0L, totalBytes = known?.total ?: 0L,
+            segments = known?.segmentCount() ?: 0)) }
         if (wake == null) wake = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Orion:DownloadLock").apply { setReferenceCounted(false) }
         stayAwake()
-        val turn = if (urgent) null else gate.join()
         // Atomic: a download cancelled before its first step still runs its cleanup and gives its place back
         jobs[fileName] = scope.launch(start = CoroutineStart.ATOMIC) { run(url, fileName, turn) }
         DownloadService.sync(app)
@@ -169,7 +336,7 @@ object Downloads {
 
     /** getDownloadProgress semantics: active → RUNNING/FAILED, else SUCCESSFUL only when the file exists and is non-empty. */
     fun status(fileName: String): Dl = state.value[fileName]?.takeIf { it.status != DlStatus.SUCCESSFUL }
-        ?: file(fileName)?.takeIf { it.exists() && it.length() > 0 }?.let { Dl(fileName, 100, DlStatus.SUCCESSFUL) } ?: Dl(fileName, 0, DlStatus.FAILED)
+        ?: file(fileName)?.takeIf { it.exists() && it.length() > 0 }?.let { Dl(fileName, 100, DlStatus.SUCCESSFUL, downloadedBytes = it.length(), totalBytes = it.length()) } ?: Dl(fileName, 0, DlStatus.FAILED)
 
     fun forget(fileName: String) = state.update { it - fileName }
 
@@ -179,7 +346,7 @@ object Downloads {
         var result = R.RETRY
         try {
             if (turn == null) result = fetch(url, name)
-            else gate.withSlot(turn, onWait = { set(name) { it.copy(queued = true) } }) {
+            else gate.withSlot(turn, onWait = { set(name) { it.copy(queued = true, speedBytesPerSec = 0) } }) {
                 set(name) { it.copy(queued = false) }
                 // The time spent waiting does not count against the 30 minutes
                 stayAwake()
@@ -189,8 +356,11 @@ object Downloads {
             calls.keys.filter { it == name || it.startsWith("$name#") }.forEach { calls.remove(it) }
             // Only a finished (or cancelled) download gives up its parts: a failed one keeps them so the next try fetches only the rest.
             if (result == R.OK || name in cancelled) dropParts(name)
+            meters.remove(name)
             if (name in cancelled) { dropTemp(name); forget(name) }
-            else set(name) { if (result == R.OK) it.copy(progress = 100, status = DlStatus.SUCCESSFUL) else it.copy(status = DlStatus.FAILED) }
+            else set(name) { if (result == R.OK) it.copy(progress = 100, status = DlStatus.SUCCESSFUL, speedBytesPerSec = 0,
+                downloadedBytes = if (it.totalBytes > 0) it.totalBytes else it.downloadedBytes)
+                else it.copy(status = DlStatus.FAILED, speedBytesPerSec = 0) }
             // Publish final status and part cleanup before dropping from active() so observers never see a stale RUNNING state.
             jobs.remove(name)
             if (jobs.isEmpty()) wake?.takeIf { it.isHeld }?.release()
@@ -247,59 +417,98 @@ object Downloads {
             r.request.url.toString() to (totalOf(r) ?: return null)
         }
         if (total < MIN_SPLIT) return null
-        // Its own name, so a single-stream resume never mistakes a half-filled split file for a finished prefix
+        // Its own name, so a single-stream resume never mistakes a half-filled split file for a finished prefix.
+        // Resume order: this process's segments, then persisted state from an earlier run, then a fresh layout -
+        // each only when it still describes the file the server has now.
         val temp = partsFile(name)
-        val file = parts[name]?.takeIf { it.fits(url, tag, total) && temp.length() == total } ?: run {
-            dropParts(name)
-            RandomAccessFile(temp, "rw").use { it.setLength(total) }
-            Parts(url, tag, total).also { parts[name] = it }
-        }
-        val before = file.done(); val stalled = java.util.concurrent.atomic.AtomicBoolean(); val changed = java.util.concurrent.atomic.AtomicBoolean()
-        val ok = coroutineScope {
+        val file = parts[name]?.takeIf { it.fits(url, tag, total) && temp.length() == total }
+            ?: loadParts(name, url, tag, total)?.also { parts[name] = it }
+            ?: run {
+                dropParts(name)
+                RandomAccessFile(temp, "rw").use { it.setLength(total) }
+                Parts.fresh(url, tag, total).also { parts[name] = it; saveParts(name, it) }
+            }
+        file.beginSession()
+        val before = file.done(); val stalled = AtomicBoolean(); val changed = AtomicBoolean()
+        set(name) { it.copy(progress = (before * 100 / total).toInt().coerceIn(0, 100), downloadedBytes = before, totalBytes = total, speedBytesPerSec = 0, segments = file.segmentCount()) }
+        coroutineScope {
             // Some servers (often what TVs reach through) accept the ranges and then send nothing: after 15 s without a byte, give up on the open connections
             val ticker = launch {
-                var seen = -1L; var still = 0
+                var seen = -1L; var still = 0; var tick = 0
                 while (true) {
-                    delay(500); val now = file.done(); set(name) { it.copy(progress = (now * 100 / total).toInt(), downloadedBytes = now, totalBytes = total) }
+                    delay(500); val now = file.done()
+                    set(name) { it.copy(progress = (now * 100 / total).toInt().coerceIn(0, 100), downloadedBytes = now, totalBytes = total,
+                        speedBytesPerSec = meter(name).sample(now), segments = file.segmentCount()) }
+                    // Persist about every 2 s, so a kill loses at most the last couple of seconds of progress.
+                    if (++tick % 4 == 0 && file.dirty) saveParts(name, file)
                     if (now == seen) { if (++still >= 30) { still = 0; stalled.set(true); calls.keys.filter { it.startsWith("$name#") }.forEach { calls.remove(it)?.cancel() } } } else { seen = now; still = 0 }
                 }
             }
-            val all = file.missing().map { i ->
-                async(Dispatchers.IO) {
-                    val end = file.end(i); var pos = file.next(i)
-                    repeat(3) { t ->
-                        runCatching {
-                            h1.newCall(req(if (ref.isEmpty()) real else "$real#$ref").header("Range", "bytes=$pos-$end").build()).also { calls["$name#$i"] = it }.execute().use { r ->
-                                if (r.code != 206) return@async false
-                                val now = tagOf(r); val size = totalOf(r)
-                                if (tag != null && now != null && now != tag || size != null && size != total) { changed.set(true); return@async false }
-                                RandomAccessFile(temp, "rw").use { out ->
-                                    out.seek(pos); val buf = ByteArray(1 shl 16); val inp = r.body.byteStream()
-                                    while (pos <= end) {
-                                        if (name in cancelled || stalled.get()) return@async false
-                                        val n = inp.read(buf, 0, minOf(buf.size.toLong(), end - pos + 1).toInt()); if (n < 0) break
-                                        out.write(buf, 0, n); pos += n; file.add(i, n)
-                                    }
-                                    out.fd.sync()
-                                }
-                            }
-                        }
-                        if (pos > end) return@async true
-                        if (name in cancelled || stalled.get()) return@async false
-                        delay((t + 1) * 1000L)
-                    }
-                    false
-                }
-            }.awaitAll().all { it }
-            ticker.cancel(); all
+            // One worker per segment the file size earns. A worker that finishes early steals the tail of the
+            // largest running segment instead of idling, so the worker count stays useful to the last byte.
+            (0 until segmentsFor(total)).map {
+                async(Dispatchers.IO) { segmentWorker(name, file, temp, real, ref, tag, total, stalled, changed) }
+            }.awaitAll()
+            ticker.cancel()
         }
         if (name in cancelled) return R.RETRY
-        // Replaced on the server while the parts came down: they no longer belong together, and one plain stream takes over
+        // Replaced on the server while the segments came down: they no longer belong together, and one plain stream takes over
         if (changed.get()) { dropParts(name); return null }
-        // Parts broke off, but some data came: keep it, the next try asks only for the rest. If nothing came at all, splitting
+        saveParts(name, file)
+        // Segments broke off, but some data came: keep it, the next try asks only for the rest. If nothing came at all, splitting
         // does not work here and one plain stream takes over.
-        if (!ok) return if (file.done() > before) R.RETRY else null
+        if (file.done() != total || temp.length() != total) return if (file.done() > before) R.RETRY else null
         fin.delete(); return if (temp.renameTo(fin)) R.OK else R.RETRY
+    }
+
+    /** Claims segments until none are left worth taking. A segment that exhausts its retries is left for the next
+     *  round; the worker moves on to other queued segments instead of idling. */
+    private suspend fun segmentWorker(name: String, file: Parts, temp: File, real: String, ref: String, tag: String?, total: Long, stalled: AtomicBoolean, changed: AtomicBoolean) {
+        while (name !in cancelled && !stalled.get() && !changed.get()) {
+            val seg = file.claim() ?: return
+            var ok = false
+            for (t in 0 until 3) {
+                ok = runCatching { fetchSegment(name, file, seg, temp, real, ref, tag, total, stalled, changed) }.getOrDefault(false)
+                if (ok || name in cancelled || stalled.get() || changed.get()) break
+                if (t < 2) delay((t + 1) * 1000L)
+            }
+            file.finish(seg)
+        }
+    }
+
+    /** One attempt at one segment, from where it left off to its current end (which a thief may shrink mid-read). */
+    private fun fetchSegment(name: String, file: Parts, seg: Seg, temp: File, real: String, ref: String, tag: String?, total: Long, stalled: AtomicBoolean, changed: AtomicBoolean): Boolean {
+        var pos = seg.next()
+        if (pos > seg.end) return true
+        h1.newCall(req(if (ref.isEmpty()) real else "$real#$ref").header("Range", "bytes=$pos-${seg.end}").build())
+            .also { calls["$name#${seg.start}"] = it }.execute().use { r ->
+            if (r.code != 206) return false
+            val now = tagOf(r); val size = totalOf(r)
+            val from = r.header("Content-Range")?.substringAfter("bytes ")?.substringBefore('-')?.trim()?.toLongOrNull()
+            if (tag != null && now != null && now != tag || size != null && size != total) { changed.set(true); return false }
+            if (from != null && from != pos) return false
+            RandomAccessFile(temp, "rw").use { out ->
+                val buf = ByteArray(1 shl 16); val inp = r.body.byteStream()
+                while (true) {
+                    if (name in cancelled || stalled.get() || changed.get()) return false
+                    val curEnd = seg.end
+                    if (pos > curEnd) break
+                    val n = inp.read(buf, 0, minOf(buf.size.toLong(), curEnd - pos + 1).toInt()); if (n < 0) break
+                    var stolen = false
+                    // Write and account under the segment lock: a steal either happens before this buffer (the part
+                    // past the new end is discarded, the thief re-fetches it) or after it (the split point is past
+                    // these bytes). Either way no byte is written or counted twice.
+                    synchronized(file.lock) {
+                        val allowed = (seg.end - pos + 1).coerceIn(0L, n.toLong()).toInt()
+                        if (allowed > 0) { out.seek(pos); out.write(buf, 0, allowed); seg.got.addAndGet(allowed.toLong()); file.dirty = true; pos += allowed }
+                        stolen = allowed < n
+                    }
+                    if (stolen) break
+                }
+                out.fd.sync()
+            }
+        }
+        return seg.complete()
     }
     private suspend fun attempt(url: String, name: String): R {
         val temp = File(dir(), "$name.tmp"); val fin = File(dir(), name)
@@ -309,10 +518,12 @@ object Downloads {
         var existing = if (temp.exists()) temp.length() else 0L
         // A probe that times out or breaks falls through to the plain stream instead of retrying the split forever.
         // GitHub archive ZIPs do not support byte ranges and regenerate on each request, so skip the split probe.
-        if (existing == 0L && "/archive/" !in url.lowercase()) for (round in 1..PARTS) {
+        if (existing == 0L && "/archive/" !in url.lowercase()) for (round in 1..MAX_SEGMENTS) {
+            val beforeRound = parts[name]?.done() ?: 0L
             val r = runCatching { split(url, name, fin) }.getOrElse { if (parts.containsKey(name)) R.RETRY else null } ?: break
-            // One round per part: a server that allows a single connection finishes one part each time
-            if (r != R.RETRY || name in cancelled || round == PARTS) return r
+            // Another round only while rounds keep making progress: a server that allows a single connection
+            // finishes a segment or two each time, but a dead one must reach fetch()'s backoff, not spin here.
+            if (r != R.RETRY || name in cancelled || round == MAX_SEGMENTS || (parts[name]?.done() ?: 0L) <= beforeRound) return r
             delay(1000)
         }
         val rb = req(url)
@@ -331,6 +542,8 @@ object Downloads {
             dropParts(name)
             var total = r.body.contentLength(); val resume = r.code == 206
             if (resume) total += existing else existing = 0
+            set(name) { it.copy(segments = 1, speedBytesPerSec = 0, downloadedBytes = existing, totalBytes = if (total > 0) total else 0L,
+                progress = if (total > 0) (existing * 100 / total).toInt().coerceIn(0, 100) else it.progress) }
             RandomAccessFile(temp, "rw").use { out ->
                 if (resume) out.seek(existing) else { out.setLength(0); Origin(tagOf(r).orEmpty(), total, Origin.linkId(url)).save(originFile(name)) }
                 val buf = ByteArray(1 shl 16); var dl = existing; var last = 0L
@@ -340,7 +553,7 @@ object Downloads {
                         val n = inp.read(buf); if (n < 0) break
                         out.write(buf, 0, n); dl += n
                         val now = System.currentTimeMillis()
-                        if (now - last > 500) { last = now; val p = if (total > 0) (dl * 100 / total).toInt().coerceIn(0, 100) else -1; set(name) { it.copy(progress = p, downloadedBytes = dl, totalBytes = if (total > 0) total else 0L) } }
+                        if (now - last > 500) { last = now; val p = if (total > 0) (dl * 100 / total).toInt().coerceIn(0, 100) else -1; val speed = meter(name).sample(dl, now); set(name) { it.copy(progress = p, downloadedBytes = dl, totalBytes = if (total > 0) total else 0L, speedBytesPerSec = speed, segments = 1) } }
                     }
                 }
                 out.fd.sync()
@@ -418,10 +631,11 @@ class DownloadService : Service() {
                 val active = m.values.filter { it.status == DlStatus.RUNNING }
                 if (active.isEmpty()) { ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() }
                 else {
-                    val sized = active.filter { it.progress > 0 }
-                    val avg = if (sized.isEmpty()) 0 else sized.sumOf { it.progress } / sized.size
+                    val running = active.filter { !it.queued }
+                    val sized = running.filter { it.totalBytes > 0 || it.progress > 0 }
+                    val avg = if (sized.isEmpty()) 0 else sized.sumOf { it.progress.coerceIn(0, 100) } / sized.size
                     // Several downloads report twice a second each. Only a notification that reads differently is posted.
-                    val now = active.count { !it.queued } to avg
+                    val now = running.size to avg
                     if (now != shown) {
                         shown = now
                         runCatching { NotificationManagerCompat.from(this@DownloadService).notify(ID, note(now.first, avg)) }

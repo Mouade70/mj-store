@@ -4,6 +4,8 @@ import android.app.Application
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.request.allowRgb565
 import coil3.request.crossfade
@@ -27,12 +29,24 @@ class OrionApp : Application(), SingletonImageLoader.Factory {
         Device.lowEnd = am.isLowRamDevice || android.app.ActivityManager.MemoryInfo().also(am::getMemoryInfo).totalMem < 4L * 1024 * 1024 * 1024
     }
 
-    /** Remote images fade in, except in Lite (which also enables RGB565 for opaque images to cut RAM). Applies on the next start. */
+    /**
+     * One loader for every official icon/screenshot: memory + explicit disk cache, so artwork
+     * survives process death and paints from disk instead of re-downloading (or staying blank
+     * offline). Disk dir is the one CacheJanitor already budgets/trims; cap stays within its
+     * 128 MB image budget. Remote images fade in, except in Lite (which also enables RGB565
+     * for opaque images to cut RAM). Applies on the next start.
+     */
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         Store.init(this); val perf = Store.settings.value.perf
-        return ImageLoader.Builder(context).crossfade(if (perf == "lite") 0 else 150)
+        return ImageLoader.Builder(context).crossfade(if (perf == "lite") 0 else 180)
             .allowRgb565(perf == "lite")
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, when (perf) { "lite" -> .14; "boost" -> .32; else -> .24 }).build() }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(context.cacheDir.resolve("coil3_disk_cache"))
+                    .maxSizeBytes(when (perf) { "lite" -> 64L; "boost" -> 128L; else -> 128L } * 1024 * 1024)
+                    .build()
+            }
             // Images go through Orion's DNS fallback with a browser User-Agent so CDNs do not reject default OkHttp requests
             .components {
                 val imageClient by lazy {

@@ -100,7 +100,7 @@ fun previousMonthKey(monthKey: String): String? {
 @Serializable data class CustomPalette(val id: String, val name: String, val primary: Int, val secondary: Int? = null, val tertiary: Int? = null, val style: String = "balanced")
 @Serializable data class ForcedSnapshot(val schemaVersion: Int = 1, val targetVersion: String, val downloadFileName: String, val status: String, val downloadCompleted: Boolean, val exported: Boolean)
 
-/** The choices for [Settings.maxDownloads]. A large file uses four connections, so ten downloads already open forty. */
+/** The choices for [Settings.maxDownloads]. A large file uses up to sixteen connections, so ten downloads already open up to one hundred and sixty. */
 val MAX_DOWNLOADS = 1..10
 
 @Serializable data class Settings(

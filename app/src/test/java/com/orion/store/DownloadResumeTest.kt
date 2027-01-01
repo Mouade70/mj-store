@@ -144,6 +144,63 @@ class DownloadResumeTest {
         assertEquals("a changed file starts over", 1, changed.whole.get())
     }
 
+    /** Segment count adapts to file size, 8 to 16, and small files stay on one plain stream. */
+    @Test fun segmentCountAdaptsToSize() {
+        val mib = 1024L * 1024
+        assertEquals(1, Downloads.segmentsFor(4 * mib - 1))
+        assertEquals(8, Downloads.segmentsFor(4 * mib))
+        assertEquals(8, Downloads.segmentsFor(15 * mib))
+        assertEquals(10, Downloads.segmentsFor(16 * mib))
+        assertEquals(12, Downloads.segmentsFor(64 * mib))
+        assertEquals(14, Downloads.segmentsFor(256 * mib))
+        assertEquals(16, Downloads.segmentsFor(1024 * mib))
+        assertEquals(16, Downloads.segmentsFor(8L * 1024 * mib))
+    }
+
+    /** Persisted segment state round-trips, and anything that is not one contiguous file is rejected. */
+    @Test fun persistedSegmentStateIsValidated() {
+        val total = 10_000_000L
+        val state = Downloads.PartsState(total, "\"tag\"", "a".repeat(64),
+            listOf(Triple(0L, 4_999_999L, 5_000_000L), Triple(5_000_000L, total - 1, 123L)))
+        assertEquals(state, Downloads.decodePartsState(Downloads.encodePartsState(state)))
+        val noTag = state.copy(tag = null)
+        assertEquals(noTag, Downloads.decodePartsState(Downloads.encodePartsState(noTag)))
+        // Gap, overlap, over-claimed progress and a short total are all untrustworthy.
+        assertEquals(null, Downloads.decodePartsState(Downloads.encodePartsState(
+            state.copy(segments = listOf(Triple(0L, 4_999_998L, 0L), Triple(5_000_000L, total - 1, 0L))))))
+        assertEquals(null, Downloads.decodePartsState(Downloads.encodePartsState(
+            state.copy(segments = listOf(Triple(0L, 5_000_000L, 0L), Triple(5_000_000L, total - 1, 0L))))))
+        assertEquals(null, Downloads.decodePartsState(Downloads.encodePartsState(
+            state.copy(segments = listOf(Triple(0L, total - 1, total + 1))))))
+        assertEquals(null, Downloads.decodePartsState("garbage"))
+        assertEquals(null, Downloads.decodePartsState(""))
+    }
+
+    /** A split download that fails keeps its segment state on disk: after a restart (in-memory segments gone,
+     *  init() run again) only the missing bytes are fetched. */
+    @Test fun resumeSurvivesRestartViaPersistedState() {
+        lateinit var flaky: Server
+        flaky = Server(content) { flaky.down = true; 300_000 }
+        assertEquals(DlStatus.FAILED, get(flaky, "restart.apk"))
+        val kept = flaky.sent.get()
+        assertTrue(kept > 0)
+        assertTrue(parts("restart.apk").exists())
+        assertTrue(File(Downloads.dir(), "restart.apk.parts.state").exists())
+
+        // Simulate process death: forget every in-memory segment table, then run startup cleanup again.
+        val field = Downloads.javaClass.getDeclaredField("parts").apply { isAccessible = true }
+        (field.get(Downloads) as MutableMap<*, *>).clear()
+        Downloads.init(ApplicationProvider.getApplicationContext<Application>(), null)
+        assertTrue("resumable pair survives init", parts("restart.apk").exists())
+
+        val again = Server(content) { Int.MAX_VALUE }
+        assertEquals(DlStatus.SUCCESSFUL, get(again, "restart.apk"))
+        assertArrayEquals(content, Downloads.file("restart.apk")!!.readBytes())
+        assertEquals("only the rest is fetched after restart", size - kept, again.sent.get())
+        assertFalse(parts("restart.apk").exists())
+        assertFalse(File(Downloads.dir(), "restart.apk.parts.state").exists())
+    }
+
     @Test fun cancellingAndRestartingLeaveNothingBehind() {
         val s = Server(content) { Thread.sleep(1000); 100_000 }
         Downloads.start(s.url, "cancelled.apk")

@@ -54,7 +54,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.orion.store.data.AppItem
 import com.orion.store.data.Defaults
 import com.orion.store.data.Platform
@@ -81,6 +80,7 @@ fun TodayScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
             MjSections.home.map { it to MjSections.appsIn(it, all).take(12) }
                 .filter { it.second.isNotEmpty() }
         }
+        val altPool = remember(apps) { MjFeatured.all + apps }
         val date = remember { SimpleDateFormat("EEEE · d MMM", Locale.getDefault()).format(Date()) }
         val layout = LocalMjLayout.current
         val listState = rememberLazyListState()
@@ -103,6 +103,7 @@ fun TodayScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                 ChartRow(vm, null, app, onOpen,
                     horizontalPadding = if (layout.compact) Mj.Margin else Mj.Space4)
             }
+            item(key = "alternatives") { MjAlternativesSection(vm, altPool, onOpen) }
             item(key = "trending-h") { SectionHeader("Trending Now", "Most downloaded in the catalog") }
             if (layout.compact) {
                 itemsIndexed(trending, key = { _, a -> "t-${a.id}" }) { i, app ->
@@ -467,10 +468,19 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
         var filter by remember { mutableStateOf(MjFilter()) }
         val ctx = LocalContext.current
         var history by remember { mutableStateOf(MjDiscovery.history(ctx)) }
-        val results = remember(apps, query, filter, vm.s.installedVersions) {
+        // Free alternative for a daily-app query ("youtube", "spotify", …),
+        // resolved against the catalog; its apps are kept out of the plain
+        // results below so nothing is listed twice.
+        val alternative = remember(apps, query) {
+            if (query.isBlank()) null
+            else MjAlternatives.forQuery(query, (MjFeatured.all + apps).distinctBy { it.id })
+        }
+        val results = remember(apps, query, filter, vm.s.installedVersions, alternative) {
             val pool = (MjFeatured.all + apps).distinctBy { it.id }
             if (query.isBlank()) emptyList()
-            else MjDiscovery.search(pool, query).mjFiltered(filter, vm.s.installedVersions.keys).take(60)
+            else MjDiscovery.search(pool, query)
+                .filterNot { app -> alternative?.apps?.any { it.second.id == app.id } == true }
+                .mjFiltered(filter, vm.s.installedVersions.keys).take(60)
         }
         val trending = remember(apps) {
             apps.sortedByDescending { it.stars ?: 0 }.take(8)
@@ -515,6 +525,19 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                 }
             }
             item { MjFilterBar(filter) { filter = it } }
+            if (alternative != null) {
+                item(key = "alternative-${alternative.alternative.id}") {
+                    MjAlternativeCard(
+                        vm, alternative,
+                        onOpen = {
+                            MjDiscovery.addHistory(ctx, query)
+                            MjDiscovery.addRecent(ctx, it.id); onOpen(it)
+                        },
+                        modifier = Modifier.padding(horizontal = Mj.Margin)
+                            .padding(top = Mj.Space12),
+                    )
+                }
+            }
             if (query.isBlank()) {
                 if (history.isNotEmpty()) {
                     item {
@@ -546,6 +569,18 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                         }
                     }
                 }
+                item { SectionHeader("Free Alternatives", "Tap a daily app, get the free swap") }
+                item {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState())
+                            .padding(horizontal = Mj.Margin, vertical = Mj.Space8),
+                        horizontalArrangement = Arrangement.spacedBy(Mj.Space8),
+                    ) {
+                        MjAlternatives.popular.forEach { daily ->
+                            CategoryChip(daily, false) { query = daily }
+                        }
+                    }
+                }
                 item { SectionHeader("Trending Searches") }
                 mjGridItems(trending, layout.columns, key = { "s-${it.id}" }) { app ->
                     Column {
@@ -564,10 +599,13 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                     }
                 }
             } else if (results.isEmpty()) {
-                item {
-                    Column(Modifier.padding(horizontal = Mj.Margin, vertical = Mj.Space32)) {
-                        Text("No results for \"$query\"", color = c.ink, fontSize = Mj.TextSubhead, fontWeight = FontWeight.Bold)
-                        Text("Try another name or category.", color = c.secondary, fontSize = Mj.TextBody)
+                // With an alternative card above, "no results" would be a lie.
+                if (alternative == null) {
+                    item {
+                        Column(Modifier.padding(horizontal = Mj.Margin, vertical = Mj.Space32)) {
+                            Text("No results for \"$query\"", color = c.ink, fontSize = Mj.TextSubhead, fontWeight = FontWeight.Bold)
+                            Text("Try another name or category.", color = c.secondary, fontSize = Mj.TextBody)
+                        }
                     }
                 }
             } else {

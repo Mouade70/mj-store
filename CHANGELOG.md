@@ -1,3 +1,9 @@
+## 5.1.0
+
+- Alternatives: YouTube/Spotify/Apple Music and 26 daily apps -> open-source alternatives, MJ Music first for music; search cards + Today section
+- Prism-style download engine (clean-room, Prism is desktop Rust): 8-16 parallel segments, work-stealing, persistent resume, speed
+- Official icons: Coil disk cache, shimmer/initial placeholders, no blank tiles
+
 ## 5.0.0
 
 - Master rebuild: centralized design tokens/measurements, adaptive rail/grids/centered content, 48dp accessible targets with semantics, compact hero, computed tab-bar padding

@@ -2997,7 +2997,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      *  the real request misses memory (different size) but hits disk. Same URL builder as Shot, so the cache keys match. */
     private fun prefetchShots(urls: List<String>) {
         val loader = ctx.imageLoader
-        urls.forEach { loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(it, null, 720)).size(32).memoryCachePolicy(CachePolicy.DISABLED).build()) }
+        urls.forEach { loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(it, null, 1152)).size(32).memoryCachePolicy(CachePolicy.DISABLED).build()) }
     }
 
     private var warmed = false
@@ -3015,7 +3015,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val front = f[cur]?.first.orEmpty()
             (front.take(2).flatMap { it.apps.take(4) } + visibleBy[cur].orEmpty().take(6))
                 .mapNotNull { it.icon.takeIf(String::isNotEmpty) }.distinct().take(10).forEach { icon ->
-                    loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 256, 256)).size(160)
+                    loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 192, 192)).size(192)
                         .networkCachePolicy(CachePolicy.DISABLED).build())
                 }
             return@launch
@@ -3024,7 +3024,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         f[activeTab]?.let { front ->
             (front.first.take(3).flatMap { it.apps.take(6) } + visibleBy[activeTab].orEmpty().take(10))
                 .mapNotNull { it.icon.takeIf(String::isNotEmpty) }.distinct().take(24).forEach { icon ->
-                    loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 256, 256)).size(160)
+                    loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 192, 192)).size(192)
                         .networkCachePolicy(if (metered) CachePolicy.DISABLED else CachePolicy.ENABLED).build())
                 }
         }
@@ -3044,7 +3044,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .distinct()
             .take(limit)
             .forEach { icon ->
-                loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 256, 256)).size(160)
+                loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 192, 192)).size(192)
                     .networkCachePolicy(policy).build())
             }
     }

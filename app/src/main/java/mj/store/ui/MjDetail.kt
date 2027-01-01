@@ -141,14 +141,8 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                         contentPadding = PaddingValues(horizontal = Mj.Margin),
                         horizontalArrangement = Arrangement.spacedBy(Mj.Space12),
                     ) {
-                        items(app.screenshots.take(10)) { shot ->
-                            AsyncImage(
-                                shot, "Screenshot of ${app.name}",
-                                Modifier.width(Mj.ScreenshotWidth).height(Mj.ScreenshotHeight)
-                                    .clip(RoundedCornerShape(Mj.RadiusL)).background(c.cardAlt)
-                                    .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.RadiusL)),
-                                contentScale = ContentScale.Crop,
-                            )
+                        items(app.screenshots.take(10), key = { it }) { shot ->
+                            ScreenshotArtwork(app, shot)
                         }
                     }
                 }
@@ -243,6 +237,42 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                 }
             }
         }
+    }
+}
+
+/**
+ * Detail screenshot: same never-blank treatment as [AppArtwork] — shimmer + initial under
+ * the image while loading, initial kept on error. Uses the optimized URL the catalog
+ * prefetch warms into the disk cache (h=1152), not the raw original, so it paints from
+ * disk and never downloads a full-size screenshot for a 216dp card.
+ */
+@Composable
+private fun ScreenshotArtwork(app: AppItem, shot: String) {
+    val c = LocalMj.current
+    val ctx = LocalContext.current
+    var state by remember(shot) { mutableStateOf(0) } // 0 loading, 1 success, 2 error
+    val request = remember(shot) {
+        coil3.request.ImageRequest.Builder(ctx)
+            .data(com.orion.store.data.optimizedImageUrl(shot, null, 1152))
+            .size(648, 1152) // crossfade comes from the ImageLoader (180ms, off in Lite)
+            .build()
+    }
+    Box(
+        Modifier.width(Mj.ScreenshotWidth).height(Mj.ScreenshotHeight)
+            .clip(RoundedCornerShape(Mj.RadiusL)).background(c.cardAlt)
+            .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.RadiusL)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (state != 1) MjArtworkPlaceholder(app.name, 44.sp, shimmer = state == 0)
+        AsyncImage(
+            model = request,
+            contentDescription = "Screenshot of ${app.name}",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+            onLoading = { state = 0 },
+            onSuccess = { state = 1 },
+            onError = { state = 2 },
+        )
     }
 }
 
