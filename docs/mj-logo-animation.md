@@ -1,4 +1,18 @@
-# MJ Store logo v3 — identity + animated logo spec
+# MJ Store logo — Canva MJ mark (supersedes v3 below)
+
+Current icon: `docs/screenshots/mj-icon-canva.png` (black background,
+white MJ, red accent), applied to every density, adaptive/round/
+monochrome, alternate theme icons, splash, TV banner, Lottie asset and
+repo assets by `python3 tools/gen_canva_icon.py`. Preview:
+`docs/screenshots/mj-icon-canva-preview.png`. The Lottie asset now embeds
+the Canva mark with a fade/scale pulse; the Android 12+ splash uses the
+Canva bitmap (`ic_splash_canva`, black background) — the old animated-
+vector splash is deleted. Everything below describes the retired v3 bag
+mark and is kept for history only; do not regenerate from it.
+
+---
+
+# MJ Store logo v3 — identity + animated logo spec (retired)
 
 Preview: `docs/screenshots/mj-icon-v3.png` · Source: `assets/mj-icon.svg` ·
 Regenerate everything: `python3 tools/generate-mj-icon.py`

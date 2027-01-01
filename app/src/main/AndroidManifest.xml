@@ -180,10 +180,14 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
-        <!-- Launcher entries: the default keeps the old .MainActivity name so home screen icons survive updates; one alias is enabled at a time -->
+        <!-- Launcher entries: the default keeps the old .MainActivity name so home screen icons survive updates; one alias is enabled at a time.
+             Every alias icon is the Canva MJ mark (default black/white/red, alternates recoloured per theme).
+             Note: a previously chosen alternate alias stays enabled across updates until changed in app settings. -->
         <activity-alias
             android:name=".MainActivity"
             android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".OrionActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

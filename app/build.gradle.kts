@@ -15,8 +15,8 @@ android {
         applicationId = "app.mjstore.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "3.1.0"
+        versionCode = 8
+        versionName = "3.2.0"
         // Include x86_64 alongside ARM ABIs for Waydroid, Chromebooks, and x86_64 Android devices
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }

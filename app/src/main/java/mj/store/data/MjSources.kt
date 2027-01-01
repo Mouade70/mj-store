@@ -1,0 +1,363 @@
+package mj.store.data
+
+import com.orion.store.data.AppItem
+import com.orion.store.data.AppVariant
+import com.orion.store.data.CatalogProcessor
+import com.orion.store.data.IsoTime
+import com.orion.store.data.Platform
+import com.orion.store.data.VersionOption
+import com.orion.store.data.json
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.util.zip.GZIPInputStream
+
+/**
+ * Extra catalog sources for MJ Store: plain F-Droid-style repositories read through their
+ * `index-v2.json`, mapped onto the same [AppItem] the Orion catalog produces.
+ *
+ * Ids are `source:<sourceId>:<packageName>` (the `shizu:` / `magisk:` pattern), the source's
+ * display name rides in [AppItem.tags], and every item arrives fully resolved — icon,
+ * screenshots, size and a single Stable [VersionOption] — so no lazy per-app fetch is needed.
+ *
+ * Fetching deliberately uses [HttpURLConnection] instead of the app's OkHttp stack
+ * (`com.orion.store.data.Net`): these indexes are one big JSON document per repo
+ * (IzzyOnDroid's is ~15 MB), need no cookies/cache/DoH, and keeping this file free of the
+ * networking layer makes the parser unit-testable on its own. Timeouts are sized for that
+ * 15 MB body on slow mobile data, unlike the catalog client's 8 s call cap.
+ */
+data class MjSource(
+    /** Stable id persisted in settings (`Settings.mjSources`), e.g. `"guardian"`. */
+    val id: String,
+    /** Display name; also the single entry in each parsed app's [AppItem.tags]. */
+    val name: String,
+    /** Repository base URL, trailing slash included; `index-v2.json` and every relative
+     *  file name in the index (APK, icon, screenshots) resolve against it. */
+    val repoUrl: String,
+) {
+    val indexUrl: String get() = repoUrl.trimEnd('/') + "/index-v2.json"
+}
+
+object MjSources {
+    val GUARDIAN = MjSource("guardian", "Guardian Project", "https://guardianproject.info/fdroid/repo/")
+    val MICROG = MjSource("microg", "microG", "https://microg.org/fdroid/repo/")
+    /** ~1,400 packages behind a ~15 MB index: opt-in, never part of the default set. */
+    val IZZY = MjSource("izzy", "IzzyOnDroid", "https://apt.izzysoft.de/fdroid/repo/")
+
+    val ALL: List<MjSource> = listOf(GUARDIAN, MICROG, IZZY)
+
+    fun byId(id: String): MjSource? = ALL.firstOrNull { it.id == id }
+
+    // ------------------------------------------------------------------ parsing
+
+    /**
+     * Parses one repo's `index-v2.json` body into apps, sorted by name.
+     *
+     * Per package: name/summary/description prefer `en-US`, then any `en-*`, then any locale;
+     * the newest build is the highest `versionCode` among `.apk` files (not the most recently
+     * added, so a re-published old build never wins); icon/screenshot/APK names are resolved
+     * against [MjSource.repoUrl]. Packages with no usable APK build are skipped, and a body
+     * that is not an index at all yields an empty list rather than throwing.
+     */
+    fun parseIndex(jsonText: String, source: MjSource): List<AppItem> {
+        val root = runCatching { json.parseToJsonElement(jsonText) as? JsonObject }.getOrNull() ?: return emptyList()
+        val packages = root["packages"] as? JsonObject ?: return emptyList()
+        return packages.entries.mapNotNull { (pkg, entry) -> parsePackage(pkg, entry as? JsonObject, source) }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    private fun parsePackage(pkg: String, entry: JsonObject?, source: MjSource): AppItem? {
+        if (pkg.isBlank() || entry == null) return null
+        val meta = entry["metadata"] as? JsonObject ?: JsonObject(emptyMap())
+        val build = latestBuild(entry["versions"]) ?: return null
+
+        val name = localized(meta["name"]) ?: pkg
+        val summary = localized(meta["summary"])?.let(::cleanText)
+        val description = localized(meta["description"])?.let(::cleanText)
+        val body = when {
+            summary.isNullOrBlank() -> description.orEmpty()
+            description.isNullOrBlank() -> summary
+            description.startsWith(summary) -> description
+            else -> "$summary\n\n$description"
+        }
+        val downloadUrl = resolve(source, build.fileName)
+        val date = build.addedMs.takeIf { it > 0 }?.let { IsoTime.isoDateFromEpochSeconds(it / 1000) }.orEmpty()
+        val variant = AppVariant(
+            arch = archLabel(build.nativeCode),
+            url = downloadUrl,
+            size = build.sizeBytes,
+            name = build.fileName.substringAfterLast('/'),
+            date = date,
+        )
+        return AppItem(
+            id = "source:${source.id}:$pkg",
+            name = name,
+            description = body,
+            icon = localizedFile(meta["icon"])?.let { resolve(source, it) }.orEmpty(),
+            version = build.versionName,
+            latestVersion = build.versionName,
+            downloadUrl = downloadUrl,
+            variants = listOf(variant),
+            availableVersions = listOf(
+                VersionOption(
+                    type = "Stable",
+                    version = build.versionName,
+                    date = date,
+                    variants = listOf(variant),
+                    versionCode = build.versionCode,
+                )
+            ),
+            repoUrl = str(meta["sourceCode"])?.takeIf { it.startsWith("http") },
+            packageName = pkg,
+            category = firstCategory(meta["categories"]) ?: "Utility",
+            tags = listOf(source.name),
+            platform = Platform.ANDROID,
+            size = CatalogProcessor.formatSize(build.sizeBytes),
+            author = authorName(meta) ?: "Unknown",
+            screenshots = screenshots(meta["screenshots"]).map { resolve(source, it) },
+            officialSite = str(meta["webSite"])?.takeIf { it.startsWith("http") },
+            releaseNotes = localized(meta["changelog"])?.takeIf { it.startsWith("http") },
+        )
+    }
+
+    private data class Build(
+        val versionName: String,
+        val versionCode: Long,
+        val fileName: String,
+        val sizeBytes: Long?,
+        val addedMs: Long,
+        val nativeCode: List<String>,
+    )
+
+    /** Highest versionCode wins; `added` only breaks ties (same code re-published). */
+    private fun latestBuild(versions: JsonElement?): Build? {
+        val entries: List<JsonObject> = when (versions) {
+            is JsonObject -> versions.values.mapNotNull { it as? JsonObject }
+            is JsonArray -> versions.mapNotNull { it as? JsonObject }
+            else -> emptyList()
+        }
+        return entries.mapNotNull { v ->
+            val file = v["file"] as? JsonObject
+            val fileName = str(file?.get("name"))?.takeIf { it.endsWith(".apk", ignoreCase = true) } ?: return@mapNotNull null
+            val manifest = v["manifest"] as? JsonObject
+            val code = long(manifest?.get("versionCode")) ?: long(v["versionCode"]) ?: return@mapNotNull null
+            Build(
+                versionName = str(manifest?.get("versionName")) ?: str(v["versionName"]) ?: code.toString(),
+                versionCode = code,
+                fileName = fileName,
+                sizeBytes = long(file?.get("size"))?.takeIf { it > 0 },
+                addedMs = epochMs(long(v["added"])),
+                nativeCode = (manifest?.get("nativecode") as? JsonArray).orEmpty()
+                    .mapNotNull { str(it) },
+            )
+        }.maxWithOrNull(compareBy({ it.versionCode }, { it.addedMs }))
+    }
+
+    /** Index v2 timestamps are epoch milliseconds; tolerate seconds from hand-rolled repos. */
+    private fun epochMs(raw: Long?): Long = when {
+        raw == null || raw <= 0 -> 0L
+        raw < 100_000_000_000L -> raw * 1000L
+        else -> raw
+    }
+
+    private fun archLabel(nativeCode: List<String>): String {
+        if (nativeCode.isEmpty()) return "Universal"
+        val labels = nativeCode.map {
+            when (it.lowercase()) {
+                "arm64-v8a" -> "ARMv8a"
+                "armeabi-v7a", "armeabi" -> "ARMv7a"
+                else -> it
+            }
+        }.distinct()
+        return if (labels.size >= 3) "Universal" else labels.joinToString(" / ")
+    }
+
+    // ------------------------------------------------------------- field helpers
+
+    private fun str(e: JsonElement?): String? =
+        (e as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun long(e: JsonElement?): Long? =
+        (e as? JsonPrimitive)?.longOrNull ?: str(e)?.toLongOrNull()
+
+    /** Locale keys in preference order: exact en-US, then any en-*, then the rest alphabetically. */
+    private fun localeOrder(keys: Set<String>): List<String> =
+        keys.sortedWith(compareBy({ when {
+            it.equals("en-US", ignoreCase = true) -> 0
+            it.startsWith("en", ignoreCase = true) -> 1
+            else -> 2
+        } }, { it.lowercase() }))
+
+    /** A localized string map (`{"en-US": "...", "de": "..."}`) or a plain string. */
+    private fun localized(e: JsonElement?): String? = when (e) {
+        is JsonPrimitive -> str(e)
+        is JsonObject -> localeOrder(e.keys).firstNotNullOfOrNull { str(e[it]) }
+        else -> null
+    }
+
+    /** A localized file map (`{"en-US": {"name": "pkg/en-US/icon.png", ...}}`), or a plain name. */
+    private fun localizedFile(e: JsonElement?): String? = when (e) {
+        is JsonPrimitive -> str(e)
+        is JsonObject -> localeOrder(e.keys).firstNotNullOfOrNull { key ->
+            when (val v = e[key]) {
+                is JsonPrimitive -> str(v)
+                is JsonObject -> str(v["name"])
+                else -> null
+            }
+        }
+        else -> null
+    }
+
+    /** `{"phone": {"en-US": [{"name": "..."}]}, "sevenInch": {...}}`, phone first, capped. */
+    private fun screenshots(e: JsonElement?): List<String> {
+        val byType = e as? JsonObject ?: return emptyList()
+        val typeOrder = listOf("phone", "sevenInch", "tenInch", "tv", "wear")
+        val types = typeOrder.filter { it in byType } + byType.keys.filter { it !in typeOrder }.sorted()
+        val out = mutableListOf<String>()
+        for (type in types) {
+            val byLocale = byType[type] as? JsonObject ?: continue
+            val shots = localeOrder(byLocale.keys).firstNotNullOfOrNull { key ->
+                (byLocale[key] as? JsonArray)?.mapNotNull { shot ->
+                    when (shot) {
+                        is JsonPrimitive -> str(shot)
+                        is JsonObject -> str(shot["name"])
+                        else -> null
+                    }
+                }?.takeIf { it.isNotEmpty() }
+            }.orEmpty()
+            out += shots
+            if (out.size >= 10) break
+        }
+        return out.distinct().take(10)
+    }
+
+    private fun firstCategory(e: JsonElement?): String? = when (e) {
+        is JsonArray -> e.firstNotNullOfOrNull { str(it) }
+        is JsonObject -> e.keys.firstOrNull()?.takeIf { it.isNotBlank() }
+        else -> str(e)
+    }
+
+    private fun authorName(meta: JsonObject): String? = when (val author = meta["author"]) {
+        is JsonObject -> str(author["name"])
+        else -> str(author) ?: str(meta["authorName"])
+    }
+
+    /**
+     * Index file names are repo-relative even when they start with `/`
+     * (`/org.example_12.apk` lives under the repo base, not the host root).
+     */
+    private fun resolve(source: MjSource, name: String): String =
+        if (name.startsWith("http://") || name.startsWith("https://")) name
+        else source.repoUrl.trimEnd('/') + "/" + name.trimStart('/')
+
+    /** F-Droid descriptions carry light HTML/markdown; the detail screen renders plain text. */
+    private fun cleanText(raw: String): String = raw
+        .replace(Regex("(?i)<br\\s*/?>"), "\n")
+        .replace(Regex("(?i)</p>"), "\n\n")
+        .replace(Regex("<[^>]+>"), "")
+        .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<")
+        .replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'")
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+
+    // ------------------------------------------------------------------ dedupe
+
+    /**
+     * Drops incoming apps whose package already exists in [existing] (the main catalog wins)
+     * or earlier in [incoming] itself (earlier sources win). Package-less items dedupe by id.
+     */
+    fun dedupe(incoming: List<AppItem>, existing: Collection<AppItem> = emptyList()): List<AppItem> {
+        val seenPackages = existing.mapNotNull { it.packageName?.lowercase()?.takeIf(String::isNotBlank) }.toMutableSet()
+        val seenIds = existing.map { it.id }.toMutableSet()
+        return incoming.filter { app ->
+            val pkg = app.packageName?.lowercase()?.takeIf(String::isNotBlank)
+            when {
+                pkg != null -> seenPackages.add(pkg)
+                app.id.isNotBlank() -> seenIds.add(app.id)
+                else -> true
+            }
+        }
+    }
+
+    /** [existing] with the non-duplicate [incoming] apps appended. */
+    fun merge(existing: List<AppItem>, incoming: List<AppItem>): List<AppItem> =
+        existing + dedupe(incoming, existing)
+
+    // ------------------------------------------------------------------ fetching
+
+    /**
+     * Downloads and parses one source's index. Throws [IOException] on a non-200 response,
+     * a timeout, or an implausibly large body; a body that parses to no apps returns empty.
+     */
+    suspend fun fetch(source: MjSource): List<AppItem> = withContext(Dispatchers.IO) {
+        parseIndex(downloadIndex(source), source)
+    }
+
+    /**
+     * Fetches every enabled source in parallel and returns their apps deduped against
+     * [existing] and each other, in [ALL] order. One failing source never sinks the rest:
+     * its apps are simply absent, so callers can treat an empty result as "keep the catalog".
+     */
+    suspend fun fetchEnabled(
+        enabledIds: Set<String>,
+        existing: Collection<AppItem> = emptyList(),
+    ): List<AppItem> = coroutineScope {
+        val sources = ALL.filter { it.id in enabledIds }
+        val results = sources.map { source ->
+            async { runCatching { fetch(source) }.getOrDefault(emptyList()) }
+        }.awaitAll()
+        dedupe(results.flatten(), existing)
+    }
+
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val READ_TIMEOUT_MS = 60_000
+    /** IzzyOnDroid's index is ~15 MB today; this only guards against a runaway body. */
+    private const val MAX_INDEX_BYTES = 96L * 1024 * 1024
+
+    private fun downloadIndex(source: MjSource): String {
+        val conn = (URI(source.indexUrl).toURL().openConnection() as HttpURLConnection).apply {
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            instanceFollowRedirects = true
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept-Encoding", "gzip")
+            setRequestProperty("User-Agent", "MJ Store (Android; F-Droid index client)")
+        }
+        try {
+            val code = conn.responseCode
+            if (code != HttpURLConnection.HTTP_OK) throw IOException("${source.name} index: HTTP $code")
+            val raw = conn.inputStream
+            val stream = if (conn.contentEncoding?.contains("gzip", ignoreCase = true) == true) {
+                GZIPInputStream(raw)
+            } else raw
+            stream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_INDEX_BYTES) throw IOException("${source.name} index: over $MAX_INDEX_BYTES bytes")
+                    out.write(buffer, 0, read)
+                }
+                return out.toString(Charsets.UTF_8.name())
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+}

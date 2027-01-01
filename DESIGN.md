@@ -120,5 +120,11 @@ All credits/licenses in CREDITS.md.
 
 Figma design file (measurements reference, 390x844): https://www.figma.com/design/5bGPiiPDNlOYLVptpeM3Dq
 Canva icon: `docs/screenshots/mj-icon-canva.png` (1024px) applied to all
-mipmap densities, adaptive foreground/background/monochrome, splash
-(black background) and repo assets via `tools/gen_canva_icon.py`.
+mipmap densities, adaptive foreground/background/monochrome (themed
+icons), round, alternate theme icons (midnight/sunset/ocean/mint/neon/
+gold — Canva MJ silhouette recoloured per theme), splash (black
+background, incl. Android 12+ `values-v31`), TV banner, notification
+monochrome, Lottie logo asset and repo assets via
+`tools/gen_canva_icon.py`. Preview:
+`docs/screenshots/mj-icon-canva-preview.png`. Do not rerun
+`tools/generate-mj-icon.py` — it regenerates the old v3 bag mark.

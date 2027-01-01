@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- MJ Store Canva icon (v3.1.0): full-bleed black background, MJ foreground
-     already inside the safe zone, monochrome for themed icons. -->
+<!-- MJ Store Canva icon: full-bleed black background, white MJ + red accent
+     foreground inside the safe zone, Canva monochrome for themed icons. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@mipmap/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />

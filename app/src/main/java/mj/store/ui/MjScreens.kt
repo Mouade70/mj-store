@@ -198,22 +198,22 @@ private fun HeroCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit)
             .pressScale { onOpen(app) },
     ) {
         Box(
-            Modifier.fillMaxWidth().height(228.dp).background(
+            Modifier.fillMaxWidth().height(164.dp).background(
                 Brush.linearGradient(listOf(accent, accent.copy(alpha = .55f), Color(0xFF101013)))
             ),
             contentAlignment = Alignment.Center,
         ) {
-            AppArtwork(app, 112.dp, 26.dp)
+            AppArtwork(app, 80.dp, 20.dp)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 16.dp, bottom = 18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 12.dp, bottom = 14.dp)) {
             Text(
                 if (isMj) "FROM MJ" else app.category.uppercase(),
                 color = Mj.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                app.name, color = c.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 30.sp,
+                app.name, color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 26.sp,
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -237,7 +237,7 @@ private fun HeroCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit)
 private fun SmallCard(vm: MainViewModel, app: AppItem, accent: Color, onOpen: (AppItem) -> Unit) {
     val c = LocalMj.current
     Column(
-        Modifier.width(152.dp)
+        Modifier.width(140.dp)
             .shadow(8.dp, RoundedCornerShape(Mj.CardRadius), ambientColor = Color.Black.copy(alpha = .10f))
             .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
             .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
@@ -297,12 +297,13 @@ private fun BrowseScreen(
 ) {
     val c = LocalMj.current
     var section by remember(title) { mutableStateOf<MjSection?>(null) }
+    var filter by remember(title) { mutableStateOf(MjFilter()) }
     val available = remember(pool, sections) {
         sections.map { it to MjSections.appsIn(it, pool) }.filter { it.second.isNotEmpty() }
     }
-    val shown = remember(pool, section) {
+    val shown = remember(pool, section, filter, vm.s.installedVersions) {
         val base = if (section == null) pool else MjSections.appsIn(section!!, pool)
-        base.sortedByDescending { (it.downloadCount ?: 0L) + (it.stars ?: 0) * 100L }
+        base.mjFiltered(filter, vm.s.installedVersions.keys)
     }
     val listState = rememberLazyListState()
     val collapse by remember {
@@ -338,6 +339,7 @@ private fun BrowseScreen(
                 }
             }
         }
+        item(key = "filters") { MjFilterBar(filter) { filter = it } }
         item(key = "charts-h") {
             SectionHeader(
                 if (section == null) "Top Charts" else section!!.title,
@@ -418,13 +420,14 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
     CatalogState(vm) { apps ->
         val c = LocalMj.current
         var query by remember { mutableStateOf("") }
-        val results = remember(apps, query) {
+        var filter by remember { mutableStateOf(MjFilter()) }
+        val results = remember(apps, query, filter, vm.s.installedVersions) {
             val pool = MjFeatured.all + apps
             val q = query.trim().lowercase()
             if (q.isEmpty()) emptyList() else pool.filter {
                 it.name.lowercase().contains(q) || it.category.lowercase().contains(q) ||
                     it.author.lowercase().contains(q) || it.tags.any { t -> t.lowercase().contains(q) }
-            }.sortedByDescending { it.downloadCount ?: 0L }.take(60)
+            }.mjFiltered(filter, vm.s.installedVersions.keys).take(60)
         }
         val trending = remember(apps) {
             apps.sortedByDescending { it.stars ?: 0 }.take(8)
@@ -459,6 +462,7 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                     }
                 }
             }
+            item { MjFilterBar(filter) { filter = it } }
             if (query.isBlank()) {
                 item { SectionHeader("Trending Searches") }
                 items(trending, key = { "s-${it.id}" }) { app ->
@@ -495,6 +499,8 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
 
 @Composable
 fun LibraryScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
+    var showSettings by remember { mutableStateOf(false) }
+    if (showSettings) { MjSettingsScreen(vm) { showSettings = false }; return }
     val c = LocalMj.current
     val ctx = LocalContext.current
     val updates = vm.libraryUpdates
@@ -546,7 +552,7 @@ fun LibraryScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
             }
         }
         if (favorites.isNotEmpty()) {
-            item { SectionHeader("Favorites") }
+            item { SectionHeader("Wishlist", "Saved for later") }
             itemsIndexed(favorites, key = { _, a -> "fav-${a.id}" }) { i, app ->
                 ChartRow(vm, null, app, onOpen)
                 if (i < favorites.lastIndex) HairlineDivider(92.dp)
@@ -566,6 +572,8 @@ fun LibraryScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                     .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
                     .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius)),
             ) {
+                SettingsRow("Settings", "Appearance, downloads, sources, storage") { showSettings = true }
+                HairlineDivider(20.dp)
                 SettingsRow("Appearance", themeLabel(vm.s.theme)) {
                     val next = when (vm.s.theme) { "light" -> "dark"; "dark" -> "system"; else -> "light" }
                     vm.set { it.copy(theme = next) }

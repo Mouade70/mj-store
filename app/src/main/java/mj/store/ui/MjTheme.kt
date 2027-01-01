@@ -10,7 +10,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import com.orion.store.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,17 +40,17 @@ object Mj {
     val Red = Color(0xFFE31B23)
     val Blue = Color(0xFF0071E3)
     // Measured tokens (390x844 reference): one spacing scale everywhere.
-    val Margin = 20.dp          // page margin
-    val TitleSize = 34.sp       // large title
-    val SectionSize = 22.sp     // section title
-    val CardRadius = 22.dp
-    val ArtSize = 58.dp         // chart/row artwork
-    val ArtRadius = 14.dp
+    val Margin = 16.dp          // page margin
+    val TitleSize = 28.sp       // large title
+    val SectionSize = 20.sp     // section title
+    val CardRadius = 16.dp
+    val ArtSize = 56.dp         // chart/row artwork
+    val ArtRadius = 12.dp
     val TabHeight = 64.dp
     val TabRadius = 32.dp
     val TabMargin = 16.dp
     val GetHeight = 32.dp
-    val BottomPadding = 140.dp  // >= tab footprint (64+14) + breathing room
+    val BottomPadding = 112.dp  // >= tab footprint (64+14) + breathing room
 }
 
 data class MjColors(
@@ -89,7 +94,7 @@ private val Dark = MjColors(
 )
 
 @Composable
-fun MjTheme(themeSetting: String, content: @Composable () -> Unit) {
+fun MjTheme(themeSetting: String, dynamicColor: Boolean = false, content: @Composable () -> Unit) {
     val dark = when (themeSetting) {
         "dark", "dusk", "oled" -> true
         "system" -> isSystemInDarkTheme()
@@ -98,7 +103,7 @@ fun MjTheme(themeSetting: String, content: @Composable () -> Unit) {
     val c = if (dark) Dark else Light
     val ctx = LocalContext.current
     // Dynamic theming (Material You) as base, MJ red stays the brand accent.
-    val dynamic = if (Build.VERSION.SDK_INT >= 31) {
+    val dynamic = if (dynamicColor && Build.VERSION.SDK_INT >= 31) {
         if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
     } else null
     val scheme = if (dark) (dynamic ?: darkColorScheme()).copy(
@@ -109,15 +114,38 @@ fun MjTheme(themeSetting: String, content: @Composable () -> Unit) {
         onBackground = c.ink, onSurface = c.ink, onSurfaceVariant = c.secondary,
     )
     val type = Typography(
-        displayLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = (-0.4).sp),
-        headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-0.2).sp),
-        titleMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
-        bodyLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 17.sp, lineHeight = 23.sp),
-        bodyMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 15.sp, lineHeight = 20.sp),
-        bodySmall = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 13.sp, lineHeight = 17.sp),
-        labelSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+        displayLarge = mjText(28, FontWeight.Bold, 34, -0.5f),
+        headlineMedium = mjText(20, FontWeight.Bold, 25, -0.3f),
+        titleMedium = mjText(16, FontWeight.SemiBold, 21, -0.2f),
+        bodyLarge = mjText(16, FontWeight.Normal, 22, -0.2f),
+        bodyMedium = mjText(14, FontWeight.Normal, 19, -0.1f),
+        bodySmall = mjText(12, FontWeight.Normal, 16, 0f),
+        labelSmall = mjText(11, FontWeight.SemiBold, 14, 0.1f),
     )
-    CompositionLocalProvider(LocalMj provides c) {
+    CompositionLocalProvider(LocalMj provides c, LocalTextStyle provides type.bodyMedium) {
         MaterialTheme(colorScheme = scheme, typography = type, content = content)
     }
 }
+
+/**
+ * SF Pro-style typography, honestly: Apple SF fonts are licensed only for
+ * designing apps for Apple platforms and may not be redistributed in an
+ * Android APK. MJ Store therefore bundles Inter Variable (SIL OFL 1.1,
+ * docs/Inter-OFL.txt) — the closest licensed geometric-humanist sans —
+ * tuned to SF metrics: tight tracking at display sizes (-0.5sp at 28sp,
+ * like SF Display), near-zero at body sizes (SF Text), 1.21-1.36 line
+ * heights, tabular-friendly numerals via Inter defaults. Arabic falls
+ * back to the system font automatically (Inter has no Arabic glyphs).
+ */
+@OptIn(ExperimentalTextApi::class)
+val MjFontFamily = FontFamily(
+    Font(R.font.inter_var, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400), FontVariation.Setting("opsz", 14f))),
+    Font(R.font.inter_var, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500), FontVariation.Setting("opsz", 14f))),
+    Font(R.font.inter_var, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600), FontVariation.Setting("opsz", 20f))),
+    Font(R.font.inter_var, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700), FontVariation.Setting("opsz", 28f))),
+)
+
+private fun mjText(size: Int, weight: FontWeight, line: Int, tracking: Float) = TextStyle(
+    fontFamily = MjFontFamily, fontWeight = weight,
+    fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp,
+)

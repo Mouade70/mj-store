@@ -124,7 +124,7 @@ fun Modifier.pressScale(onClick: () -> Unit): Modifier {
 @Composable
 fun MjRoot(vm: MainViewModel) {
     val settings by vm.settings.collectAsStateSafe()
-    MjTheme(settings.theme) {
+    MjTheme(settings.theme, settings.materialYouEnabled) {
         val c = LocalMj.current
         var tab by remember { mutableStateOf(MjTab.TODAY) }
         val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -132,6 +132,7 @@ fun MjRoot(vm: MainViewModel) {
             mutableStateOf(!ctx.getSharedPreferences("mj", 0).getBoolean("onboarded_v3", false))
         }
         var detail by remember { mutableStateOf<AppItem?>(null) }
+        LaunchedEffect(settings.mjSources) { MjExtraApps.refresh(vm) }
         // Deep links / downloads select an app in the engine: open it here.
         LaunchedEffect(vm.selectedApp?.id) {
             vm.selectedApp?.let { if (detail?.id != it.id) detail = it }
@@ -491,9 +492,11 @@ private fun CatalogStatePlatform(
     vm: MainViewModel, platform: String?, content: @Composable (List<AppItem>) -> Unit,
 ) {
     val c = LocalMj.current
-    val apps = remember(vm.d.apps, platform) {
-        if (platform == null) vm.d.apps
-        else vm.d.apps.filter { it.platform.equals(platform, ignoreCase = true) }
+    val extra = MjExtraApps.apps
+    val apps = remember(vm.d.apps, extra, platform) {
+        val all = if (extra.isEmpty()) vm.d.apps else vm.d.apps + extra
+        if (platform == null) all
+        else all.filter { it.platform.equals(platform, ignoreCase = true) }
     }
     when {
         apps.isNotEmpty() -> content(apps)

@@ -61,3 +61,6 @@ with its license. Checked 2027-01-01.
 - Hugeicons free icons are MIT-licensed, but there is no official
   Android/Compose artifact; rather than embed an unvetted community AAR,
   MJ Store uses Material Symbols above. No Hugeicons assets ship.
+
+- Inter Variable font — SIL Open Font License 1.1 (docs/Inter-OFL.txt). SF Pro-style typography; Apple SF fonts are not redistributable in Android APKs.
+- Catalog sources: Guardian Project, microG and IzzyOnDroid F-Droid repositories (app metadata/icons from their public indexes).

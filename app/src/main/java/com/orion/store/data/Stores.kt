@@ -334,6 +334,12 @@ val MAX_DOWNLOADS = 1..10
     val dockAction: String = "search",
     /** Optional Back arrow icon in the top bar of app detail pages. System/gesture back always works either way. */
     val showDetailBackArrow: Boolean = false,
+    /** MJ Store v3.2 real settings. */
+    val mjNotifications: Boolean = true,
+    /** Enabled extra catalog sources (ids in mj.store.data.MjSources). Small repos on by default; IzzyOnDroid (15 MB index) opt-in. */
+    val mjSources: Set<String> = setOf("guardian", "microg"),
+    /** Apps whose update was seen, for update history in Library. */
+    val mjUpdateHistory: List<String> = emptyList(),
 ) {
     companion object {
         val DEFAULT_DOCK1_TABS = listOf("android", "myapps")

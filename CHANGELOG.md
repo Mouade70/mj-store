@@ -1,3 +1,22 @@
+## 3.2.0
+
+- Canva MJ icon everywhere: all densities, adaptive/round/monochrome,
+  alternate theme icons, splash and TV banner (old mark removed)
+- Compact Google Play / Material layout: 16dp margins, 28sp title,
+  20sp sections, 16dp card radius, 56dp artwork, 164dp hero
+- SF Pro-style typography: Apple SF fonts may not be redistributed in
+  an Android APK, so Inter Variable (SIL OFL 1.1) is bundled and tuned
+  to SF metrics (tight display tracking, SF line heights)
+- Real Settings screen: theme, dynamic color, language, Wi-Fi only,
+  auto-update, OTA beta channel, install method, notifications,
+  catalog sources, cache size/clear, about and update check
+- Better filtering: sort (popular/rated/downloads/smallest/updated/
+  name), hide installed, 1K+ stars, under 50 MB — in Apps and Search
+- New catalog sources (F-Droid index-v2, merged + de-duplicated by
+  package): Guardian Project and microG on by default, IzzyOnDroid
+  (1,406 apps) opt-in in Settings
+- Wishlist naming for saved apps
+
 ## 3.1.0
 
 - Tab bar no longer shows content through it: near-opaque glass (95%),
