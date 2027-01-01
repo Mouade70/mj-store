@@ -84,3 +84,25 @@ targets, clarity/deference/depth), Copy Any UI (measured tokens above),
 Frontend Design Taste + UI/UX Design System (semantic tokens, states),
 Open UI Interactions (spring tab/detail transitions, interruptible).
 RTL/Arabic via Compose layout direction; light primary, dark supported.
+
+## v3.0.0 — MJ Design System
+Stack: Kotlin, Jetpack Compose, Material 3 (technical base only), Custom MJ
+Design System (MjDesignSystem.kt), Coil 3 (optimized downsampled WebP,
+cache-hit warm-up URLs), Compose Animation (spring, shared/detail/tab
+transitions, pager), ProfileInstaller baseline profile.
+Apple Editorial + Liquid Glass: glass only on floating chrome (tab bar,
+sheets, OTA banner) as layered tint/gradient/hairline custom drawing —
+real backdrop blur needs content capture and janks over scrolling lists
+on mid-range phones, so it is deliberately not used.
+Dynamic theming: Material You dynamic color (API 31+) under MJ red brand.
+Icons: original geometric MJ vectors (MjIcons) in Hugeicons/Material
+Symbols rounded-outline style — Hugeicons has no official Maven artifact
+and the community AAR is 21MB unlicensed; Material Symbols has no Compose
+artifact. Lottie: hand-authored mj_logo_animation.json shipped; runtime
+not added (0.57MB + appcompat transitive) — Canvas animated logo covers
+loading/empty/onboarding at zero cost. Honest tradeoffs, documented.
+Icon v3: black/red/white geometric MJ monogram forming a store bag,
+adaptive + monochrome + animated splash + in-app animated logo.
+Launcher icons cannot animate on Android.
+Perf: Coil optimized URLs matching warm-up, sized requests remembered,
+profileinstaller, glass without blur, spring press deferred to graphicsLayer.

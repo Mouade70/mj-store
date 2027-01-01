@@ -1,111 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+ splash: the MJ bag settles in, then handle, M, J and rivets pop in. Older versions draw ic_splash as-is. -->
-<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+<!-- Android 12+ splash (900ms): bag settles, handle arcs over, M chevron
+     draws, red J hooks last, rim drops in. Targets match named
+     groups/paths in ic_splash.xml (and the drawable-night variant). -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:drawable="@drawable/ic_splash">
-    <target android:name="blob">
+    <target android:name="bag">
         <aapt:attr name="android:animation">
-            <objectAnimator android:duration="900">
-                <propertyValuesHolder android:propertyName="scaleX" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="0.2" />
-                    <keyframe android:fraction="0" android:value="0.2" />
-                    <keyframe android:fraction="0.55" android:value="1" android:interpolator="@android:anim/overshoot_interpolator" />
-                    <keyframe android:fraction="1" android:value="1" />
-                </propertyValuesHolder>
-                <propertyValuesHolder android:propertyName="scaleY" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="0.2" />
-                    <keyframe android:fraction="0" android:value="0.2" />
-                    <keyframe android:fraction="0.55" android:value="1" android:interpolator="@android:anim/overshoot_interpolator" />
-                    <keyframe android:fraction="1" android:value="1" />
-                </propertyValuesHolder>
-                <propertyValuesHolder android:propertyName="rotation" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="-10" />
-                    <keyframe android:fraction="0" android:value="-10" />
-                    <keyframe android:fraction="0.9" android:value="0" android:interpolator="@android:interpolator/fast_out_slow_in" />
-                    <keyframe android:fraction="1" android:value="0" />
-                </propertyValuesHolder>
-            </objectAnimator>
+            <set android:ordering="together">
+                <objectAnimator android:propertyName="alpha" android:valueFrom="0" android:valueTo="1" android:duration="250" />
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.88" android:valueTo="1" android:duration="520" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.88" android:valueTo="1" android:duration="520" android:interpolator="@android:anim/overshoot_interpolator" />
+            </set>
         </aapt:attr>
     </target>
-    <target android:name="tri">
+    <target android:name="handlePath">
         <aapt:attr name="android:animation">
-            <objectAnimator android:duration="900">
-                <propertyValuesHolder android:propertyName="scaleX" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="0" />
-                    <keyframe android:fraction="0.3" android:value="0" />
-                    <keyframe android:fraction="0.65" android:value="1" android:interpolator="@android:anim/overshoot_interpolator" />
-                    <keyframe android:fraction="1" android:value="1" />
-                </propertyValuesHolder>
-                <propertyValuesHolder android:propertyName="scaleY" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="0" />
-                    <keyframe android:fraction="0.3" android:value="0" />
-                    <keyframe android:fraction="0.65" android:value="1" android:interpolator="@android:anim/overshoot_interpolator" />
-                    <keyframe android:fraction="1" android:value="1" />
-                </propertyValuesHolder>
-                <propertyValuesHolder android:propertyName="translateY" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="-14" />
-                    <keyframe android:fraction="0.3" android:value="-14" />
-                    <keyframe android:fraction="0.65" android:value="0" android:interpolator="@android:interpolator/fast_out_slow_in" />
-                    <keyframe android:fraction="1" android:value="0" />
-                </propertyValuesHolder>
-            </objectAnimator>
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1" android:startOffset="140" android:duration="420" android:interpolator="@android:interpolator/fast_out_slow_in" />
         </aapt:attr>
     </target>
-    <target android:name="circle">
+    <target android:name="mPath">
         <aapt:attr name="android:animation">
-            <objectAnimator android:duration="900">
-                <propertyValuesHolder android:propertyName="scaleX" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="0" />
-                    <keyframe android:fraction="0.42" android:value="0" />
-                    <keyframe android:fraction="0.77" android:value="1" android:interpolator="@android:anim/overshoot_interpolator" />
-                    <keyframe android:fraction="1" android:value="1" />
-                </propertyValuesHolder>
-                <propertyValuesHolder android:propertyName="scaleY" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="0" />
-                    <keyframe android:fraction="0.42" android:value="0" />
-                    <keyframe android:fraction="0.77" android:value="1" android:interpolator="@android:anim/overshoot_interpolator" />
-                    <keyframe android:fraction="1" android:value="1" />
-                </propertyValuesHolder>
-            </objectAnimator>
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1" android:startOffset="300" android:duration="340" android:interpolator="@android:interpolator/fast_out_slow_in" />
         </aapt:attr>
     </target>
-    <target android:name="square">
+    <target android:name="jPath">
         <aapt:attr name="android:animation">
-            <objectAnimator android:duration="900">
-                <propertyValuesHolder android:propertyName="scaleX" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="0" />
-                    <keyframe android:fraction="0.54" android:value="0" />
-                    <keyframe android:fraction="0.9" android:value="1" android:interpolator="@android:anim/overshoot_interpolator" />
-                    <keyframe android:fraction="1" android:value="1" />
-                </propertyValuesHolder>
-                <propertyValuesHolder android:propertyName="scaleY" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="0" />
-                    <keyframe android:fraction="0.54" android:value="0" />
-                    <keyframe android:fraction="0.9" android:value="1" android:interpolator="@android:anim/overshoot_interpolator" />
-                    <keyframe android:fraction="1" android:value="1" />
-                </propertyValuesHolder>
-                <propertyValuesHolder android:propertyName="rotation" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="-45" />
-                    <keyframe android:fraction="0.54" android:value="-45" />
-                    <keyframe android:fraction="0.9" android:value="0" android:interpolator="@android:interpolator/fast_out_slow_in" />
-                    <keyframe android:fraction="1" android:value="0" />
-                </propertyValuesHolder>
-            </objectAnimator>
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1" android:startOffset="420" android:duration="380" android:interpolator="@android:interpolator/fast_out_slow_in" />
         </aapt:attr>
     </target>
-    <target android:name="re">
+    <target android:name="rim">
         <aapt:attr name="android:animation">
-            <objectAnimator android:duration="900">
-                <propertyValuesHolder android:propertyName="scaleX" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="0" />
-                    <keyframe android:fraction="0.72" android:value="0" />
-                    <keyframe android:fraction="1" android:value="1" android:interpolator="@android:anim/overshoot_interpolator" />
-                </propertyValuesHolder>
-                <propertyValuesHolder android:propertyName="scaleY" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="0" />
-                    <keyframe android:fraction="0.72" android:value="0" />
-                    <keyframe android:fraction="1" android:value="1" android:interpolator="@android:anim/overshoot_interpolator" />
-                </propertyValuesHolder>
-            </objectAnimator>
+            <set android:ordering="together">
+                <objectAnimator android:propertyName="alpha" android:valueFrom="0" android:valueTo="1" android:startOffset="80" android:duration="200" />
+                <objectAnimator android:propertyName="translateY" android:valueFrom="-3" android:valueTo="0" android:startOffset="80" android:duration="420" android:interpolator="@android:anim/overshoot_interpolator" />
+            </set>
         </aapt:attr>
     </target>
 </animated-vector>

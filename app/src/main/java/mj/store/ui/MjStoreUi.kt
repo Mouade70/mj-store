@@ -126,6 +126,10 @@ fun MjRoot(vm: MainViewModel) {
     MjTheme(settings.theme) {
         val c = LocalMj.current
         var tab by remember { mutableStateOf(MjTab.TODAY) }
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        var onboarding by remember {
+            mutableStateOf(!ctx.getSharedPreferences("mj", 0).getBoolean("onboarded_v3", false))
+        }
         var detail by remember { mutableStateOf<AppItem?>(null) }
         // Deep links / downloads select an app in the engine: open it here.
         LaunchedEffect(vm.selectedApp?.id) {
@@ -179,6 +183,10 @@ fun MjRoot(vm: MainViewModel) {
                 }
             }
             SnackbarHost(vm.snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp))
+            if (onboarding) MjOnboarding {
+                ctx.getSharedPreferences("mj", 0).edit().putBoolean("onboarded_v3", true).apply()
+                onboarding = false
+            }
         }
     }
 }
@@ -254,9 +262,7 @@ private fun GlassTabBar(tab: MjTab, updateCount: Int, onTab: (MjTab) -> Unit) {
     Box(
         Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
             .shadow(18.dp, RoundedCornerShape(32.dp), ambientColor = Color.Black.copy(alpha = .18f))
-            .clip(RoundedCornerShape(32.dp))
-            .background(c.glass)
-            .border(0.5.dp, c.glassBorder, RoundedCornerShape(32.dp))
+            .mjGlass(32.dp, c.glass, c.glassBorder)
             .padding(6.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -305,7 +311,21 @@ fun AppArtwork(app: AppItem, size: androidx.compose.ui.unit.Dp, radius: androidx
         contentAlignment = Alignment.Center,
     ) {
         if (app.icon.isNotBlank()) {
-            AsyncImage(app.icon, app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            val ctx = LocalContext.current
+            val px = (size.value * 3).toInt().coerceIn(96, 512)
+            // Same optimized URL the catalog warm-up prefetches -> cache hits,
+            // downsampled WebP instead of full-size originals while scrolling.
+            val request = remember(app.icon, px) {
+                coil3.request.ImageRequest.Builder(ctx)
+                    .data(com.orion.store.data.optimizedImageUrl(app.icon, px, px))
+                    .size(px)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = app.name, modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
         } else {
             Text(app.name.take(1).uppercase(), color = c.secondary, fontWeight = FontWeight.Bold,
                 fontSize = (size.value * 0.42f).sp)
@@ -461,15 +481,7 @@ private fun CatalogStatePlatform(
     }
     when {
         apps.isNotEmpty() -> content(apps)
-        vm.loading -> Column(
-            Modifier.fillMaxSize().statusBarsPadding().padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            CircularProgressIndicator(color = Mj.Red)
-            Spacer(Modifier.height(16.dp))
-            Text("Loading the catalog…", color = c.secondary, fontSize = 15.sp)
-        }
+        vm.loading -> MjLoadingState()
         else -> Column(
             Modifier.fillMaxSize().statusBarsPadding().padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

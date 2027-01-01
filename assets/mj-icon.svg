@@ -1,14 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- MJ Store icon v2.1: original geometric mark inspired by App Store geometry.
-     Blue gradient, white bag from geometric strokes, A/MJ monogram, red handle. -->
+<!-- MJ Store icon v3: premium black/red/white geometric MJ monogram.
+     The bag is formed by the letters: white rim + left wall + base are the
+     M's outer leg, the white chevron is the M's V (negative triangle under
+     the rim = A counter), the red right wall curves into the J hook and
+     breaks the base line. Red handle arch + rivets. Original geometry,
+     inspired by App Store stroke construction; no Apple assets. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0%" stop-color="#0A84FF"/><stop offset="100%" stop-color="#0040DD"/>
+    <stop offset="0%" stop-color="#202027"/><stop offset="100%" stop-color="#060607"/>
   </linearGradient></defs>
   <rect width="512" height="512" rx="115" fill="url(#bg)"/>
-  <path d="M176 214 L176 176 A80 80 0 0 1 336 176 L336 214" fill="none" stroke="#E31B23" stroke-width="30" stroke-linecap="round"/>
-  <path d="M128 196 L384 196 L362 414 L150 414 Z" fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linejoin="round"/>
-  <path d="M196 368 L256 248 L316 368" fill="none" stroke="#FFFFFF" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M218 326 L294 326" stroke="#E31B23" stroke-width="26" stroke-linecap="round"/>
-  <circle cx="176" cy="214" r="11" fill="#E31B23"/><circle cx="336" cy="214" r="11" fill="#E31B23"/>
+  <g transform="translate(256 256) scale(1.12) translate(-256 -256)">
+  <path d="M182 212 L182 188 A74 74 0 0 1 330 188 L330 212" fill="none" stroke="#E8112D" stroke-width="30" stroke-linecap="round"/>
+  <path d="M146 220 L168 390 L272 390" fill="none" stroke="#FFFFFF" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M194 252 L256 310 L318 252" fill="none" stroke="#FFFFFF" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M366 220 L358 344 A46 46 0 0 1 269 360" fill="none" stroke="#E8112D" stroke-width="42" stroke-linecap="round"/>
+  <rect x="120" y="194" width="272" height="40" rx="12" fill="#FFFFFF"/>
+  <circle cx="182" cy="214" r="9" fill="#111114"/>
+  <circle cx="330" cy="214" r="9" fill="#111114"/>
+  </g>
 </svg>

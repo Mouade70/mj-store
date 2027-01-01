@@ -14,6 +14,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.os.Build
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * MJ Store design tokens — written from zero for v2.0.0.
@@ -79,10 +83,15 @@ fun MjTheme(themeSetting: String, content: @Composable () -> Unit) {
         else -> false
     }
     val c = if (dark) Dark else Light
-    val scheme = if (dark) darkColorScheme(
+    val ctx = LocalContext.current
+    // Dynamic theming (Material You) as base, MJ red stays the brand accent.
+    val dynamic = if (Build.VERSION.SDK_INT >= 31) {
+        if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+    } else null
+    val scheme = if (dark) (dynamic ?: darkColorScheme()).copy(
         primary = Mj.Red, background = c.canvas, surface = c.card,
         onBackground = c.ink, onSurface = c.ink, onSurfaceVariant = c.secondary,
-    ) else lightColorScheme(
+    ) else (dynamic ?: lightColorScheme()).copy(
         primary = Mj.Red, background = c.canvas, surface = c.card,
         onBackground = c.ink, onSurface = c.ink, onSurfaceVariant = c.secondary,
     )

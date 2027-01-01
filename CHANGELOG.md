@@ -99,3 +99,8 @@ identity, signing key and release line on top of upstream's work.
   repository.
 - Catalog content is controlled upstream (Orion-Data); listings can change
   or disappear independently of MJ Store releases.
+
+## 3.0.0
+- MJ Design System: Liquid Glass chrome, dynamic theming, onboarding sheet,
+  animated MJ logo loading/empty states, new geometric MJ icon + animated splash.
+- Performance: Coil downsampled optimized images, ProfileInstaller.
