@@ -260,7 +260,7 @@ object MjSources {
      * (`/org.example_12.apk` lives under the repo base, not the host root).
      */
     private fun resolve(source: MjSource, name: String): String =
-        if (name.startsWith("http://") || name.startsWith("https://")) name
+        if (name.startsWith("https://")) name else if (name.startsWith("http://")) "https://" + name.removePrefix("http://")
         else source.repoUrl.trimEnd('/') + "/" + name.trimStart('/')
 
     /** F-Droid descriptions carry light HTML/markdown; the detail screen renders plain text. */

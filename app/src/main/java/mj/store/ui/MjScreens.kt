@@ -73,7 +73,7 @@ fun TodayScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
             apps.sortedByDescending { (it.stars ?: 0).toLong() + (it.downloadCount ?: 0) / 100 }
                 .take(6)
         }
-        val trending = remember(apps) { apps.sortedByDescending { it.downloadCount ?: 0L }.take(10) }
+        val trending = remember(apps, featured) { val seen = featured.map { it.id }.toSet(); apps.filter { it.id !in seen }.sortedByDescending { it.downloadCount ?: 0L }.take(10) }
         val fresh = remember(apps) { apps.takeLast(30).reversed().take(12) }
         val sections = remember(all) {
             MjSections.home.map { it to MjSections.appsIn(it, all).take(12) }
@@ -421,13 +421,12 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
         val c = LocalMj.current
         var query by remember { mutableStateOf("") }
         var filter by remember { mutableStateOf(MjFilter()) }
+        val ctx = LocalContext.current
+        var history by remember { mutableStateOf(MjDiscovery.history(ctx)) }
         val results = remember(apps, query, filter, vm.s.installedVersions) {
-            val pool = MjFeatured.all + apps
-            val q = query.trim().lowercase()
-            if (q.isEmpty()) emptyList() else pool.filter {
-                it.name.lowercase().contains(q) || it.category.lowercase().contains(q) ||
-                    it.author.lowercase().contains(q) || it.tags.any { t -> t.lowercase().contains(q) }
-            }.mjFiltered(filter, vm.s.installedVersions.keys).take(60)
+            val pool = (MjFeatured.all + apps).distinctBy { it.id }
+            if (query.isBlank()) emptyList()
+            else MjDiscovery.search(pool, query).mjFiltered(filter, vm.s.installedVersions.keys).take(60)
         }
         val trending = remember(apps) {
             apps.sortedByDescending { it.stars ?: 0 }.take(8)
@@ -464,6 +463,24 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
             }
             item { MjFilterBar(filter) { filter = it } }
             if (query.isBlank()) {
+                if (history.isNotEmpty()) {
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Recent Searches", color = c.ink, fontSize = Mj.SectionSize, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("Clear", color = Mj.Blue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable { MjDiscovery.clearHistory(ctx); history = emptyList() }.padding(6.dp))
+                        }
+                    }
+                    items(history, key = { "h-$it" }) { h ->
+                        Row(Modifier.fillMaxWidth().pressScale { query = h }
+                            .padding(horizontal = Mj.Margin, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(MjIcons.Search, null, tint = c.tertiary, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(h, color = c.ink, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        HairlineDivider(56.dp)
+                    }
+                }
                 item { SectionHeader("Trending Searches") }
                 items(trending, key = { "s-${it.id}" }) { app ->
                     Row(
@@ -487,7 +504,7 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
             } else {
                 item { SectionHeader("${results.size} Results") }
                 itemsIndexed(results, key = { _, a -> a.id }) { i, app ->
-                    ChartRow(vm, null, app, onOpen)
+                    ChartRow(vm, null, app) { MjDiscovery.addHistory(ctx, query); MjDiscovery.addRecent(ctx, it.id); onOpen(it) }
                     if (i < results.lastIndex) HairlineDivider(92.dp)
                 }
             }

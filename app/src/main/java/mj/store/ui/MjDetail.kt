@@ -183,6 +183,8 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                         .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius)),
                 ) {
                     InfoRow("Developer", app.author)
+                    HairlineDivider(18.dp); InfoRow("Source", MjDiscovery.sourceLabel(app))
+                    HairlineDivider(18.dp); InfoRow("Verification", "Signature checked at install; source is not a safety guarantee")
                     if (pkg.isNotEmpty()) { HairlineDivider(18.dp); InfoRow("Package", pkg) }
                     HairlineDivider(18.dp); InfoRow("Category", app.category)
                     HairlineDivider(18.dp); InfoRow("Version", app.latestVersion.ifBlank { app.version })
