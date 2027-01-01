@@ -112,8 +112,20 @@ fun StoreTab(vm: MainViewModel, platform: String, contentPadding: PaddingValues)
                 when {
                     vm.loading || !vm.tabReady -> item("loading", span = full) { StoreSkeleton(modern) }
                     list.isEmpty() -> item("empty", span = full) {
-                        EmptyState(if (ts.filterFavorites) Sym.HeartBroken else Sym.SearchOff, if (ts.filterFavorites) stringResource(R.string.store_no_favorites_found) else stringResource(R.string.store_no_apps_found, platform),
-                            if (ts.filterFavorites) stringResource(R.string.store_long_press_any_app_card_or) else null)
+                        // A failed catalog load is not "no apps found": say so, and offer the retry.
+                        if (!ts.filterFavorites && ts.query.isBlank() && vm.catalogError != null) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                EmptyState(Sym.CloudOff, stringResource(R.string.store_catalog_unavailable),
+                                    stringResource(R.string.store_catalog_unavailable_body))
+                                FilledTonalButton({ vm.reload() }, enabled = !vm.refreshing) {
+                                    Icon(Sym.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.store_catalog_retry))
+                                }
+                            }
+                        } else {
+                            EmptyState(if (ts.filterFavorites) Sym.HeartBroken else Sym.SearchOff, if (ts.filterFavorites) stringResource(R.string.store_no_favorites_found) else stringResource(R.string.store_no_apps_found, platform),
+                                if (ts.filterFavorites) stringResource(R.string.store_long_press_any_app_card_or) else null)
+                        }
                     }
                     modern && modernHome.isNotEmpty() && vm.showModernHome() && !vm.showAllSorted && vm.expandedView == null ->
                         modernHome.forEachIndexed { i, c -> storeCollection(vm, c, i) }

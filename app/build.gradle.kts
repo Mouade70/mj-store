@@ -15,8 +15,8 @@ android {
         applicationId = "app.mjstore.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         // Include x86_64 alongside ARM ABIs for Waydroid, Chromebooks, and x86_64 Android devices
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
@@ -77,11 +77,9 @@ dependencies {
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
     implementation("org.conscrypt:conscrypt-android:2.7.0")
-    implementation("com.unity3d.ads:unity-ads:4.21.0")
-    implementation("androidx.startup:startup-runtime:1.2.0") // starts Unity on first ad, see unityLoad
     // Orion AI on-device models (LiteRT-LM)
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
-    implementation("androidx.fragment:fragment:1.8.9") // unity-ads drags in fragment 1.0.0, which breaks ActivityResult APIs
+    implementation("androidx.fragment:fragment:1.8.9")
     testImplementation("junit:junit:4.13.2")
     // Screenshot harness (ShotsTest): ./gradlew :app:testDebugUnitTest --tests "*ShotsTest*" -Pshots
     testImplementation(platform("androidx.compose:compose-bom:2026.09.00"))

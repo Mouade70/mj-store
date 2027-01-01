@@ -190,6 +190,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var tab by mutableStateOf(initialDest.first)
     var config by mutableStateOf<StoreConfig?>(null)
     var mirrorSource by mutableStateOf("")
+    /** Why the catalog on screen is a fallback (offline snapshot / dev config failure), or null when it loaded cleanly. */
+    var catalogError by mutableStateOf<String?>(null)
     var devStatus by mutableStateOf("idle"); var devError by mutableStateOf<String?>(null)
     var loading by mutableStateOf(true); var refreshing by mutableStateOf(false)
     /** Every platform tab is precomputed off the main thread, so switching tabs only swaps references. */
@@ -1107,7 +1109,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (st.devConfigEnabled) devStatus = "loaded"
             } else clearConfigState()
             r.devError?.let { devStatus = "error"; devError = it }
+            catalogError = r.devError ?: if (r.failed) "Catalog failed to load." else null
             mirrorSource = r.source; primary = true
+            launch { checkMjReleaseUpdate() }
             // The embedded fallback is older than any catalog already on screen
             process(if (r.config == null && d.apps.isNotEmpty()) null else r.rawApps, r.mirror, r.stars)
             if (d.apps.isEmpty()) {
@@ -1606,28 +1610,68 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         config = null; storeUpdateAvailable = false; forcedUrl = ""; forcedMobileApproved = false; fStatus = "inactive"; fText = ""; fExportPath = ""; fResult = null; clearSnap()
     }
 
-    /** Opt in or out of Orion's own pre-releases, and re-check immediately so the answer is visible at once. */
+    /** Opt in or out of MJ Store's own pre-releases, and re-check immediately so the answer is visible at once. */
     fun setBetaChannel(on: Boolean) {
         if (s.storeBeta == on) return
         set { it.copy(storeBeta = on) }
         haptic(H.SELECTION)
-        config?.let(::evaluateStoreUpdate)
+        mjUpdateChecked = false
+        viewModelScope.launch { checkMjReleaseUpdate() }
         toast(ctx.getString(if (on) R.string.settings_beta_on else R.string.settings_beta_off))
     }
 
+    private var mjUpdateChecked = false
+
+    /**
+     * MJ Store's self-update source is its own GitHub releases — never the catalog config, whose
+     * version/download fields describe upstream Orion Store (see CatalogProcessor.sanitizeConfig).
+     * Picks the newest non-draft release (pre-releases only on the beta channel) that is newer than
+     * this build and carries an APK asset under Mouade70/mj-store, then hands it to the same
+     * forced-update flow. Any failure (offline, GitHub rate limit) is silent: no update is offered.
+     */
+    private suspend fun checkMjReleaseUpdate() {
+        if (mjUpdateChecked) return
+        mjUpdateChecked = true
+        val raw = runCatching { Net.text(Defaults.RELEASES_API, mapOf("Accept" to "application/vnd.github+json")) }.getOrNull() ?: return
+        val releases = runCatching { json.parseToJsonElement(raw) as? JsonArray }.getOrNull() ?: return
+        for (el in releases) {
+            val o = el as? kotlinx.serialization.json.JsonObject ?: continue
+            fun str(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+            fun bool(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+            if (bool("draft")) continue
+            if (bool("prerelease") && !s.storeBeta) continue
+            val version = str("tag_name").trim().removePrefix("v").removePrefix("V")
+            if (!isStoreUpdateAvailable(STORE_VERSION, version)) continue
+            val assets = o["assets"] as? JsonArray ?: continue
+            val apkUrl = assets.firstNotNullOfOrNull { a ->
+                val ao = a as? kotlinx.serialization.json.JsonObject ?: return@firstNotNullOfOrNull null
+                val name = (ao["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+                val url = (ao["browser_download_url"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+                url.takeIf { name.endsWith(".apk", ignoreCase = true) && it.startsWith(Defaults.MJ_REPO_URL + "/releases/download/") }
+            } ?: continue
+            evaluateStoreUpdate(StoreConfig(latestStoreVersion = version, storeDownloadUrl = apkUrl, changelog = str("body")))
+            return
+        }
+    }
+
     private fun evaluateStoreUpdate(c: StoreConfig) {
+        // Defence in depth: even a developer config or a stale cached config may only ever
+        // self-update MJ Store from MJ Store's own releases.
+        val mjDownload = c.storeDownloadUrl?.takeIf { it.startsWith(Defaults.MJ_REPO_URL + "/releases/download/") }
+        val mjBeta = c.storeBeta?.takeIf { it.downloadUrl.startsWith(Defaults.MJ_REPO_URL + "/releases/download/") }
+        if (mjDownload == null && mjBeta == null && (c.storeDownloadUrl != null || c.storeBeta != null)) return
         if (fStatus == "mobile_data_confirm") {
-            c.storeDownloadUrl?.ifEmpty { null }?.let { forcedUrl = it }
+            mjDownload?.ifEmpty { null }?.let { forcedUrl = it }
             if (!onMobileData() && forcedUrl.isNotEmpty()) forcedConfirmMobileDownload()
             return
         }
-        if (fStatus in FORCED_GUARD) { c.storeDownloadUrl?.ifEmpty { null }?.let { forcedUrl = it }; return }
+        if (fStatus in FORCED_GUARD) { mjDownload?.ifEmpty { null }?.let { forcedUrl = it }; return }
         storeUpdateAvailable = false; forcedUrl = ""
         val stable = c.latestStoreVersion?.ifEmpty { null } ?: c.minStoreVersion?.ifEmpty { null }
         // Beta is opt-in and off by default: follow the pre-release only while it is actually newer than the advertised
         // stable build, so a short-lived beta never sends anyone backwards once stable catches up. A beta entry without its
         // own download link is ignored rather than falling back to the stable APK under a beta label.
-        val betaBlock = c.storeBeta?.takeIf { it.enabled && it.downloadUrl.isNotBlank() }
+        val betaBlock = mjBeta?.takeIf { it.enabled && it.downloadUrl.isNotBlank() }
         val beta = betaBlock?.latestVersion?.ifEmpty { null }
         val onBeta = s.storeBeta && beta != null && (stable == null || isStoreUpdateAvailable(stable, beta))
         val latest = if (onBeta) beta else stable
@@ -1639,7 +1683,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         storeUpdateAvailable = true
-        forcedUrl = if (onBeta) betaBlock?.downloadUrl.orEmpty() else c.storeDownloadUrl.orEmpty()
+        forcedUrl = if (onBeta) betaBlock?.downloadUrl.orEmpty() else mjDownload.orEmpty()
         if (forcedUrl.isEmpty()) { fStatus = "inactive"; clearSnap(); return }
         val configNotes = (if (onBeta) betaBlock?.changelog else c.changelog)?.takeIf { it.isNotBlank() }
         fetchStoreUpdateDetails(latest, forcedUrl, configNotes)

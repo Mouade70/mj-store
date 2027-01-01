@@ -891,7 +891,37 @@ object CatalogProcessor {
     }
     // endregion
 
-    fun parseConfig(text: String): StoreConfig = json.decodeFromString(StoreConfig.serializer(), text)
+    /**
+     * The catalog config is upstream-controlled data (Orion-Data), so only its catalog fields are trusted:
+     * where the apps live and how the storefront is curated. Its store-identity fields describe Orion Store,
+     * not MJ Store — latest/min version and download URL would force-update MJ users onto the Orion APK
+     * (MJ 1.0.0 is below Orion's minStoreVersion), and its maintenance flag, announcement, notice, FAQs,
+     * socials, donation, dev profile, support email and leaderboard would speak for the wrong project.
+     * Those are stripped here, at the parse boundary, so no screen can accidentally honour them.
+     * [trustStoreFields] is only for a developer config the user typed in themselves.
+     */
+    fun parseConfig(text: String, trustStoreFields: Boolean = false): StoreConfig =
+        json.decodeFromString(StoreConfig.serializer(), text).let { if (trustStoreFields) it else sanitizeConfig(it) }
+
+    /** Strips the upstream store-identity fields; also applied to configs cached by older builds. */
+    fun sanitizeConfig(c: StoreConfig): StoreConfig = c.copy(
+        maintenanceMode = false, maintenanceMessage = null, announcement = null, notice = null,
+        minStoreVersion = null, latestStoreVersion = null, storeDownloadUrl = null, storeBeta = null,
+        socials = null, donation = null, devProfile = null, faqs = null, supportEmail = null,
+        easterEggUrl = null, leaderboardUrl = null, changelog = null,
+    )
+
+    /** A catalog payload worth showing: a non-empty array whose entries mostly carry an id and a name.
+     *  An empty or garbage array from one mirror must advance to the next, not empty the store. */
+    fun isUsableCatalog(raw: JsonElement?): Boolean {
+        val arr = raw as? JsonArray ?: return false
+        if (arr.isEmpty()) return false
+        val valid = arr.count { el ->
+            val o = el as? JsonObject ?: return@count false
+            !str(o["id"]).isNullOrBlank() && !str(o["name"]).isNullOrBlank()
+        }
+        return valid >= maxOf(1, arr.size / 2)
+    }
     fun parseRoot(text: String): JsonElement = json.parseToJsonElement(text)
     fun str(e: JsonElement?) = runCatching { e?.jsonPrimitive?.contentOrNull }.getOrNull()
 }

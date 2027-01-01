@@ -474,7 +474,13 @@ private fun GuardRow(tracker: AppTracker, pkg: String, name: String, i: Int, n: 
 
 // ---------------- Sentinel (SentinelModal + workers/sentinel.worker.ts) ----------------
 
-private const val SHARD_URL = "https://cdn.jsdelivr.net/gh/RookieEnough/Orion-Data@data/sentinel/shard_"
+// Sentinel threat shards are catalog data (Orion-Data, retained); every mirror of the data branch is tried.
+private val SHARD_URLS = listOf(
+    "https://raw.githubusercontent.com/RookieEnough/Orion-Data/data/sentinel/shard_",
+    "https://gitlab.com/Grininja/orion-data/-/raw/data/sentinel/shard_",
+    "https://cdn.jsdelivr.net/gh/RookieEnough/Orion-Data@data/sentinel/shard_",
+    "https://codeberg.org/RookieZ/Orion-Data/raw/branch/data/sentinel/shard_",
+)
 private val BUCKETS = "0123456789abcdef".map { it.toString() }
 private val KNOWN_THREATS = mapOf(
     "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f" to "EICAR Test File (Safe)", "131f95c51cc819465fa1797f6ccacf9d494aaaff46fa3eac73ae63bb9ea99a42" to "EICAR Test File (Zip)",
@@ -497,7 +503,19 @@ class SentinelDb(dir: File, private val unknownThreat: String = "Unknown Threat"
     fun ready() = BUCKETS.all { shard(it).exists() }
     fun count() = BUCKETS.sumOf { load(it).size } + KNOWN_THREATS.size
     suspend fun update(onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
-        BUCKETS.forEachIndexed { i, b -> runCatching { shard(b).writeText(Net.text("$SHARD_URL$b.json", noStore = true)); maps.remove(b) }; onProgress((i + 1) / 16f * 100) }
+        BUCKETS.forEachIndexed { i, b ->
+            // Only a payload that parses as a shard array replaces the cached one; an error page from
+            // one mirror advances to the next instead of wiping the local threat database.
+            for (base in SHARD_URLS) {
+                val ok = runCatching {
+                    val text = Net.text("$base$b.json", noStore = true)
+                    check(json.parseToJsonElement(text) is kotlinx.serialization.json.JsonArray)
+                    shard(b).writeText(text); maps.remove(b)
+                }.isSuccess
+                if (ok) break
+            }
+            onProgress((i + 1) / 16f * 100)
+        }
     }
     fun check(files: List<Pair<String, String>>) = files.filter { it.second.isNotEmpty() }.mapNotNull { (p, h) ->
         (KNOWN_THREATS[h] ?: h.take(1).lowercase().takeIf { it in BUCKETS }?.let { load(it)[h] })?.let { Threat(p, h, it) }

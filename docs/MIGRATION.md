@@ -100,8 +100,9 @@ unless listed here or in [CHANGELOG.md](../CHANGELOG.md):
 - **Upstream credits and license notices**, in the README, About screen and
   this documentation. GPL-3.0 requires keeping them, and it is also simply
   honest: most of this code is Orion Store's.
-- **The `Orion Legacy/` web app** and upstream `ARCHITECTURE.md` /
-  `CONTRIBUTING.md`, kept as inherited reference material.
+- Upstream `ARCHITECTURE.md` / `CONTRIBUTING.md`, kept as inherited
+  reference material. (The `Orion Legacy/` web app was removed: it was
+  upstream's 1.x client, not part of MJ Store.)
 
 ## Upstream sync policy
 

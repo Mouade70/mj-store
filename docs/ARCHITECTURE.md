@@ -58,7 +58,6 @@ app/src/main/java/com/orion/store/
 app/src/test/               JVM unit tests (Robolectric where Android APIs are needed)
 tools/                      Generators for Material Symbols icons and color schemes
 assets/                     Upstream README/store artwork (inherited)
-Orion Legacy/               Orion Store 1.x React + Capacitor web app, reference only
 docs/                       MJ Store documentation (this folder)
 ```
 
@@ -102,11 +101,17 @@ All catalog data comes from **Orion-Data**
 (`github.com/RookieEnough/Orion-Data`), maintained by the Orion Store
 project:
 
-- `config.json` (main branch) — remote configuration, notices, feature flags.
-- `apps.json`, `mirror.json`, `stars.json` (data branch) — listings, release
-  mirror metadata and star counts.
-- Each endpoint is tried on GitHub raw first, then Codeberg and jsDelivr
-  mirrors, so a single blocked host does not break the store.
+- `config.json` (main branch) — catalog configuration only. Its store-identity
+  fields (versions, download URL, maintenance, announcements, socials,
+  donations) describe Orion Store and are stripped on parse
+  (`CatalogProcessor.sanitizeConfig`); MJ Store self-updates only from
+  Mouade70/mj-store releases.
+- `apps.json`, `stars.json`, per-repo release buckets and Sentinel shards
+  (data branch) — listings, star counts and release metadata. `mirror.json`
+  is optional and currently 404s upstream; its absence never fails a load.
+- Config, apps and mirror each walk their own mirror list (GitHub, GitLab,
+  jsDelivr, Codeberg), then the main-branch catalog, then the built-in
+  snapshot, so a single blocked host or dead file does not empty the store.
 
 MJ Store does not run its own catalog or mirror. If Orion-Data changes its
 format or stops updating, MJ Store inherits that until the fork adapts.

@@ -200,7 +200,7 @@
     <string name="community_chapter_level">Chapter %1$s · Level %2$s</string>
     <string name="community_check_releases_page">Check releases page</string>
     <string name="community_cloud_city">Cloud City</string>
-    <string name="community_connecting_to_unity_network">(Connecting to Unity Network...)</string>
+    <string name="community_connecting_to_unity_network">Connecting to the ad network…</string>
     <string name="community_continue_journey">Continue Journey</string>
     <string name="community_continue_quest">Continue Quest</string>
     <string name="community_copy_markdown">Copy Markdown</string>
@@ -298,9 +298,9 @@
     <string name="community_open_github_issue">Open GitHub Issue</string>
     <string name="community_opens_github_issues_in_your_browser">Opens GitHub Issues in your browser with everything filled in.</string>
     <string name="community_orion_already_generated_the_correct_json">MJ Store already generated the correct JSON for your submission. Please do not manually edit the JSON block on the GitHub issue page, or the submission may break.</string>
-    <string name="community_orion_is_in_danger">ORION IS IN DANGER!</string>
-    <string name="community_orion_pilot">ORION PILOT · %1$s</string>
-    <string name="community_orion_pilot_2">ORION PILOT</string>
+    <string name="community_orion_is_in_danger">MJ STORE IS IN DANGER!</string>
+    <string name="community_orion_pilot">MJ PILOT · %1$s</string>
+    <string name="community_orion_pilot_2">MJ PILOT</string>
     <string name="community_orion_will_try_to_detect_the">MJ Store will try to detect the package name and description from this repo.</string>
     <string name="community_overflow_cliffs">Overflow Cliffs</string>
     <string name="community_package_name">Package name *</string>
@@ -330,7 +330,7 @@
     <string name="community_resting_at_camp">Resting at Camp</string>
     <string name="community_reviewed_on_github_then_it_lands">Reviewed on GitHub, then it lands in the store.</string>
     <string name="community_right_now">RIGHT NOW!</string>
-    <string name="community_rookiez_lead_dev">RookieZ, Lead Dev</string>
+    <string name="community_rookiez_lead_dev">Mouade, Lead Dev</string>
     <string name="community_root_is_safe_and_the_realm">Root is safe and the realm is free. You keep watch anyway. The dev salutes you.</string>
     <string name="community_root_reclaimed">ROOT RECLAIMED!</string>
     <string name="community_saved_to_your_bundles">Saved to your bundles</string>
@@ -612,7 +612,7 @@
     <string name="guide_four_themes_the_button_in_the">Four themes. The button in the search pill cycles them from anywhere with a circular reveal.</string>
     <string name="guide_fourteen_palettes_from_orion_to_cocoa">Fourteen palettes from MJ Store to Cocoa, each tuned for every theme.</string>
     <string name="guide_from_one_tap_installs_to_fully">From one-tap installs to fully silent updates.</string>
-    <string name="guide_github_x_discord_and_the_orion">GitHub, X, Discord and the MJ Store website, right on the Dev tab.</string>
+    <string name="guide_github_x_discord_and_the_orion">GitHub and the MJ Store website, right on the Dev tab.</string>
     <string name="guide_glass_dock">Glass dock</string>
     <string name="guide_guardian_and_sentinel">Guardian and Sentinel</string>
     <string name="guide_guardian_debloat">Guardian: debloat</string>
@@ -793,7 +793,7 @@
     <string name="root_from_the_orion_team">From the MJ Store team</string>
     <string name="root_get_to_know_orion">Get to know MJ Store</string>
     <string name="root_got_it">Got it</string>
-    <string name="root_my_apps">My Apps</string>
+    <string name="root_my_apps">Library</string>
     <string name="root_open_queue">Open queue</string>
     <string name="root_orion_on_tv_is_in_beta">MJ Store on TV is in beta</string>
     <string name="root_report_a_tv_bug">Report a TV bug</string>
@@ -1098,7 +1098,7 @@
     <string name="sheets_we_ve_added_new_ways_to">We\'ve added new ways to donate. Check them out!</string>
     <string name="sheets_what_to_correct">What to correct</string>
     <string name="sheets_why_is_this_correction_needed">Why is this correction needed?</string>
-    <string name="sheets_you_can_now_support_orion_via">You can now support MJ Store via Ko-fi, UPI, or PayPal.</string>
+    <string name="sheets_you_can_now_support_orion_via">Star MJ Store on GitHub to support it.</string>
     <string name="sheets_your_key_stays_on_this_device">Your key stays on this device. MJ Store uses it only when you start a scan.</string>
     <string name="sheets_your_profile_badges_and_settings_came">Your profile, badges and settings came along from the web app.</string>
     <string name="store_1_app">1 app</string>
@@ -1522,7 +1522,7 @@
     <string name="guide_remove_preinstalled_system_apps_reversibly_guided">Remove preinstalled system apps reversibly, guided by a community list that marks what is safe to cut. Each app\'s notes come with tappable links and sources.</string>
     <string name="guide_revanced_apps_and_metrolist_are_not">ReVanced apps and Metrolist are not allowed in Orbit, because Orbit can\'t maintain them. Follow Morphe instead of ReVanced, and ArchiveTune or BiTChord instead of Metrolist.</string>
     <string name="guide_scale_the_dock_between_compact_and_large">Scale the dock between compact and large with a live preview. It starts compact.</string>
-    <string name="guide_share_a_short_web_link_rookieenough">Share a short web link (rookieenough.github.io/MJ Store-Data/app/?id=...) that opens the app in MJ Store, a deep link, or a Markdown or HTML badge for your README.</string>
+    <string name="guide_share_a_short_web_link_rookieenough">Share a web link to the MJ Store repository, a deep link (mjstore://) that opens the app in MJ Store, or a Markdown or HTML badge for your README.</string>
     <string name="guide_share_with_the_orion_library">Share with the MJ Store library</string>
     <string name="guide_sideloading_protection">Sideloading protection</string>
     <string name="guide_silent_installs_updates_and_uninstalls_through">Silent installs, updates and uninstalls through Dhizuku\'s shared device owner, with no Shizuku or root. Android 8 and up.</string>
@@ -2188,7 +2188,7 @@
     <string name="palette_tertiary">Tertiary</string>
     <string name="palette_vivid">Vivid</string>
     <string name="root_announcement">Announcement</string>
-    <string name="root_donate_nudge_body">Hey, it\'s RookieZ. The app, the catalog, the mirror bots, the leaderboard relay, every Morphe build and the support inbox are all made and run by me, alone. No tracking and no forced ads. If MJ Store saved you some time, a small donation keeps it alive.</string>
+    <string name="root_donate_nudge_body">Hey, it\'s Mouade. MJ Store is free and open source, with no tracking and no forced ads. If it saved you some time, a star on GitHub helps it grow.</string>
     <string name="root_dont_ask_again">Don\'t ask again</string>
     <string name="root_later">Later</string>
     <string name="root_maybe_later">Maybe later</string>
@@ -2649,9 +2649,9 @@
     <string name="root_mobile_data_title">You\'re on mobile data</string>
     <string name="root_search_magisk">Search Magisk</string>
     <string name="root_search_relay">Search Relay</string>
-    <string name="root_tab_apps">Apps</string>
+    <string name="root_tab_apps">Today</string>
     <string name="root_tab_apps_sub">apps</string>
-    <string name="root_tab_dev">Dev</string>
+    <string name="root_tab_dev">About</string>
     <string name="root_tab_dev_sub">About MJ Store</string>
     <string name="root_tab_magisk">Magisk</string>
     <string name="root_tab_magisk_sub">Magisk modules</string>
@@ -3121,7 +3121,7 @@
     <string name="wrapped_share_image_cta">Share card</string>
     <string name="wrapped_share_copied">Recap text copied</string>
     <string name="wrapped_share_error">Could not prepare share image</string>
-    <string name="wrapped_card_brand">ORION STORE · WRAPPED</string>
+    <string name="wrapped_card_brand">MJ STORE · WRAPPED</string>
     <string name="wrapped_share_text">MJ Store Wrapped: %1$s\n• XP earned: %2$d XP\n• Ads watched: %3$d\n• Apps downloaded: %4$d\n• Apps submitted: %5$d\n• App changes submitted: %6$d\n• New badges unlocked: %7$d</string>
     <string name="community_wrapped_title">MJ Store Wrapped</string>
     <string name="community_wrapped_summary">%1$s · %2$d XP · %3$d downloads</string>
@@ -3231,4 +3231,9 @@
     <string name="root_verifier_val_placeholder">Placeholder</string>
     <string name="root_verifier_val_data">Play / data</string>
     <string name="root_verifier_val_system">System</string>
+    <string name="community_ads_not_configured_title">Ads are not live yet</string>
+    <string name="community_ads_not_configured_body">MJ Store has no ad account yet, so Fuel the Code cannot pay out XP for watching ads. Nothing is wrong with your connection, VPN or ad blocker — this quest unlocks once MJ Store configures its own ads.</string>
+    <string name="store_catalog_unavailable">Catalog unavailable</string>
+    <string name="store_catalog_unavailable_body">MJ Store could not reach any catalog mirror. Check your connection and try again; apps already on your phone keep working.</string>
+    <string name="store_catalog_retry">Retry</string>
 </resources>

@@ -1,11 +1,11 @@
 ---
 name: App request
-about: Add an app to the Orion Store catalog
+about: Add an app to the MJ Store catalog
 labels: catalog
 ---
 
-**Please open catalog requests on [Orion-Data](https://github.com/RookieEnough/Orion-Data/issues), not here.**
+**Open catalog requests here.** MJ Store currently reads the public Orion-Data catalog (see README attribution); requests filed here are reviewed for MJ Store and forwarded upstream when they belong there.
 
-This repo is the Android client. The list of apps lives in [Orion-Data/apps.json](https://github.com/RookieEnough/Orion-Data/blob/main/apps.json).
+This repo is the MJ Store Android client.
 
-An in-app "Submit app" form also exists: **About → Submit app**, which files the request on Orion-Data with the right fields.
+An in-app "Submit app" form also exists: **About → Submit app**, which files the request here with the right fields.

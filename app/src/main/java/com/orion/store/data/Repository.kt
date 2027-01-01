@@ -215,7 +215,7 @@ class Repository(private val ctx: Context) {
     private val cache = AtomicFile(File(ctx.filesDir, "catalog.json"))
     fun cached(): CatalogCache? = runCatching {
         val decoded = json.decodeFromString(CatalogCache.serializer(), cache.readFully().decodeToString())
-        decoded.copy(apps = decoded.apps.map { a ->
+        decoded.copy(config = decoded.config?.let { CatalogProcessor.sanitizeConfig(it) }, apps = decoded.apps.map { a ->
             if (a.latestVersion.equals("Latest", ignoreCase = true) && a.version.isNotBlank() && !a.version.equals("Latest", ignoreCase = true)) {
                 a.copy(latestVersion = a.version)
             } else a
@@ -278,7 +278,13 @@ class Repository(private val ctx: Context) {
 
     /** Every host that serves raw GitHub, using HTTP cache while fresh and cache-busting after manual refresh. */
     private suspend fun fetchBucket(url: String, epoch: Long): JsonElement? {
-        val hosts = rawMirrors(url)
+        // GitHub raw first, then the same data branch on GitLab, jsDelivr and Codeberg: one blocked
+        // or rate-limited host must not hide every release history behind it.
+        val path = url.removePrefix(Defaults.DATA_BASE)
+        val hosts = (rawMirrors(url) + listOf(
+            "https://gitlab.com/Grininja/orion-data/-/raw/data/$path",
+            "https://codeberg.org/RookieZ/Orion-Data/raw/branch/data/$path",
+        )).distinct()
         val cc = if (epoch > 0L) CacheControl.Builder().noCache().build() else CacheControl.Builder().build()
         for (u in hosts) {
             val target = if (epoch > 0L) bust(u, epoch.toString()) else u
@@ -304,7 +310,12 @@ class Repository(private val ctx: Context) {
     }
     // endregion
 
-    /** GitHub → GitLab → Codeberg → JSDelivr → embedded local_apps.json. */
+    /**
+     * Catalog hosts in order (GitHub, GitLab, JSDelivr, Codeberg), then the `main`-branch catalog,
+     * then the embedded snapshot. The embedded apps are a real, if small, catalog snapshot: showing
+     * them offline beats an empty store, so they are the last resort whenever the network fails,
+     * not only when the user enabled built-in data. [CatalogLoad.devError] says why, for the UI.
+     */
     suspend fun loadCatalog(s: Settings, manual: Boolean, withMirror: Boolean = true): CatalogLoad {
         val useDev = s.devConfigEnabled; val remote = useDev || s.useRemoteJson
         val ts = System.currentTimeMillis().toString(); val a = Attempt()
@@ -314,23 +325,25 @@ class Repository(private val ctx: Context) {
             try {
                 val url = s.devConfigUrl.trim().ifEmpty { throw IOException(ctx.getString(R.string.repository_enter_a_developer_config_url_before)) }
                 val cfgText = try { Net.retry(bust(url, ts), 1, noStore = true) } catch (e: HttpError) { throw IOException(ctx.getString(R.string.repository_dev_config_request_failed_with, e.code)) }
-                val cfg = CatalogProcessor.parseConfig(cfgText)
+                // A config the user typed in themselves may describe their own store build.
+                val cfg = CatalogProcessor.parseConfig(cfgText, trustStoreFields = true)
                 if (cfg.appsJsonUrl.isEmpty()) throw IOException(ctx.getString(R.string.repository_dev_config_is_missing_appsjsonurl))
                 val (apps, mirror, stars) = try { fetchSet(cfg, null, null, ts, a, mirrorEnabled = withMirror) } catch (e: HttpError) { throw IOException(ctx.getString(R.string.repository_dev_apps_request_failed_with, e.code)) }
                 return CatalogLoad(apps, mirror, cfg, "Developer Config", stars = stars)
             } catch (e: Exception) { devError = e.message ?: "Failed to load developer config." }
         } else {
-            loadCatalogFromHosts(ts = ts, mirrorEnabled = withMirror)?.let { return it }
-            if (!withMirror) {
-                loadCatalogFromHosts(
-                    appsUrls = Defaults.CONFIG_URLS.map { it.replace("config.json", "apps.json") },
-                    ts = ts,
-                    mirrorEnabled = true,
-                )?.let { return it }
-            }
+            loadCatalogFromHosts(ts = ts, mirrorEnabled = withMirror, manual = manual)?.let { return it }
+            // The data branch is a generated pipeline; if it breaks on every host, the human-edited
+            // main-branch catalog still lists the same apps (versions resolve on demand).
+            loadCatalogFromHosts(appsUrls = Defaults.APPS_MAIN_URLS, ts = ts, mirrorEnabled = false, manual = manual)
+                ?.let { return it.copy(source = it.source + " (main)") }
+            devError = "Catalog hosts unreachable; showing the built-in snapshot."
         }
-        return if (s.loadLocalData) CatalogLoad(embeddedApps(), null, null, if (useDev) "Developer Config Failed (Local Fallback)" else "Offline (Local)", devError)
-        else CatalogLoad(null, null, null, if (useDev) "Developer Config Failed" else "Failed (Offline)", devError, failed = true)
+        return CatalogLoad(
+            embeddedApps(), null, null,
+            if (useDev) "Developer Config Failed (Local Fallback)" else "Offline (built-in snapshot)",
+            devError,
+        )
     }
 
     companion object {
@@ -355,7 +368,10 @@ class Repository(private val ctx: Context) {
             fun call(u: String, cc: CacheControl) = c.newCall(Request.Builder().url(u).cacheControl(cc).build()).execute().use { r ->
                 if (!r.isSuccessful) throw HttpError(r.code, ""); CatalogProcessor.decodeMirror(r.body.byteStream())
             }
-            val hosts = rawMirrors(url)
+            val hosts = (rawMirrors(url) + listOfNotNull(
+                url.replace("https://raw.githubusercontent.com/RookieEnough/Orion-Data/", "https://gitlab.com/Grininja/orion-data/-/raw/").takeIf { it != url },
+                url.replace("https://raw.githubusercontent.com/RookieEnough/Orion-Data/data/", "https://codeberg.org/RookieZ/Orion-Data/raw/branch/data/").takeIf { it != url },
+            )).distinct()
             for (u in hosts) {
                 val h = host(u); if (h in a.dead) continue
                 try { return@withContext call(u, CacheControl.Builder().noCache().build()) } catch (_: HttpError) {} catch (_: Exception) { a.dead += h }
@@ -363,19 +379,19 @@ class Repository(private val ctx: Context) {
             hosts.firstNotNullOfOrNull { u -> runCatching { call(u, CacheControl.FORCE_CACHE) }.getOrNull() }
         }
 
-        /** Strict single-host mirror fetch so HTTP errors, timeouts, or invalid JSON advance cleanly to the next mirror host. */
-        private suspend fun fetchMirrorDirect(url: String, a: Attempt, c: OkHttpClient = Net.catalog): Map<String, List<CatalogProcessor.Release>> = withContext(Dispatchers.IO) {
-            val h = host(url)
+        /** One text file through the catalog client: revalidated against the HTTP cache (ETag), or
+         *  cache-busted on a manual refresh; the last good cached copy answers when the network cannot.
+         *  The old path cache-busted and no-stored every load, so the disk cache never helped offline. */
+        private suspend fun fetchText(url: String, ts: String, manual: Boolean, c: OkHttpClient): String = withContext(Dispatchers.IO) {
+            fun call(u: String, cc: CacheControl) = c.newCall(Request.Builder().url(u).cacheControl(cc).build()).execute().use { r ->
+                if (!r.isSuccessful) throw HttpError(r.code, ""); r.body.string()
+            }
             try {
-                c.newCall(Request.Builder().url(url).cacheControl(CacheControl.Builder().noCache().build()).build()).execute().use { r ->
-                    if (!r.isSuccessful) throw HttpError(r.code, "")
-                    CatalogProcessor.decodeMirror(r.body.byteStream())
-                }
-            } catch (e: HttpError) {
-                throw e
-            } catch (e: IOException) {
-                a.dead += h
-                throw e
+                if (manual) call(bust(url, ts), CacheControl.FORCE_NETWORK)
+                else call(url, CacheControl.Builder().noCache().build())
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                runCatching { call(url, CacheControl.FORCE_CACHE) }.getOrElse { throw e }
             }
         }
 
@@ -389,6 +405,9 @@ class Repository(private val ctx: Context) {
             }.getOrNull()
         }
 
+        /** Developer-config set: the apps URL comes from the user's own config. The mirror is an
+         *  optimisation only — upstream's mirror.json currently 404s on every host, and that must
+         *  never fail an otherwise good catalog; release history resolves per-app from buckets. */
         private suspend fun fetchSet(
             config: StoreConfig,
             appsUrlOverride: String?,
@@ -399,76 +418,72 @@ class Repository(private val ctx: Context) {
             starsEnabled: Boolean = true,
             mirrorEnabled: Boolean = true,
         ): Triple<JsonElement, Map<String, List<CatalogProcessor.Release>>?, Map<String, Int>?> = coroutineScope {
-            val strict = appsUrlOverride != null && mirrorUrlOverride != null
             val appsUrl = appsUrlOverride ?: config.appsJsonUrl.ifEmpty { throw IOException("Dev config is missing appsJsonUrl.") }
             val mirrorUrl = mirrorUrlOverride ?: config.mirrorJsonUrl?.ifEmpty { null } ?: Defaults.MIRROR_JSON
-            val mirror = async {
-                if (!mirrorEnabled) null
-                else if (strict) fetchMirrorDirect(mirrorUrl, a, catalogClient)
-                else fetchMirror(mirrorUrl, a, catalogClient)
-            }
+            val mirror = async { if (mirrorEnabled) fetchMirror(mirrorUrl, a, catalogClient) else null }
             val stars = async { if (starsEnabled) fetchStars(a, catalogClient) else null }
-            val apps = async {
-                if (strict) {
-                    val h = host(appsUrl)
-                    try {
-                        Net.retry(bust(appsUrl, ts), 1, noStore = true, c = catalogClient)
-                    } catch (e: IOException) {
-                        if (e !is HttpError) a.dead += h
-                        throw e
-                    }
-                } else {
-                    first(rawMirrors(appsUrl), a) { Net.text(bust(it, ts), noStore = true, c = catalogClient) }
-                }
-            }
-            val parsedApps = json.parseToJsonElement(apps.await()).also {
-                if (it !is JsonArray) throw IOException("Invalid apps JSON from $appsUrl")
+            val appsText = first(rawMirrors(appsUrl), a) { fetchText(it, ts, manual = true, c = catalogClient) }
+            val parsedApps = json.parseToJsonElement(appsText).also {
+                if (!CatalogProcessor.isUsableCatalog(it)) throw IOException("Invalid or empty apps JSON from $appsUrl")
             }
             Triple(parsedApps, mirror.await(), stars.await())
         }
 
+        /**
+         * One catalog load, decoupled per file: config, apps and mirror each walk their own mirror
+         * list, so any combination of surviving hosts loads the store. The previous pairing required
+         * config+apps+mirror to all succeed on the same host index, which meant one dead file (the
+         * 404ing mirror.json) or one slow host (jsDelivr config past the old 8s client cap) could
+         * empty the catalog even while other mirrors were healthy. Config and mirror are optional;
+         * only a usable apps payload is required. URLs inside the upstream config are never followed.
+         */
         internal suspend fun loadCatalogFromHosts(
             configUrls: List<String> = Defaults.CONFIG_URLS,
             appsUrls: List<String> = Defaults.APPS_URLS,
             mirrorUrls: List<String> = Defaults.MIRROR_URLS,
             labels: List<String> = Defaults.MIRROR_LABELS,
             ts: String = System.currentTimeMillis().toString(),
-            configClient: OkHttpClient = Net.client,
+            configClient: OkHttpClient = Net.catalog,
             catalogClient: OkHttpClient = Net.catalog,
             starsEnabled: Boolean = true,
             mirrorEnabled: Boolean = true,
-        ): CatalogLoad? {
+            manual: Boolean = false,
+        ): CatalogLoad? = coroutineScope {
             val a = Attempt()
-            for (i in configUrls.indices) {
-                val cfgUrl = configUrls[i]
-                val appsUrl = appsUrls.getOrNull(i) ?: continue
-                val mirrorUrl = mirrorUrls.getOrNull(i) ?: continue
-                val label = labels.getOrNull(i) ?: "Mirror ${i + 1}"
-                val h = host(cfgUrl)
-                if (h in a.dead) continue
-                try {
-                    val cfg = try {
-                        CatalogProcessor.parseConfig(Net.retry(bust(cfgUrl, ts), 1, noStore = true, c = configClient))
-                    } catch (e: IOException) {
+            val config = async {
+                var found: StoreConfig? = null
+                for (u in configUrls.distinct()) {
+                    val h = host(u); if (h in a.dead) continue
+                    try {
+                        found = CatalogProcessor.parseConfig(fetchText(u, ts, manual, configClient)); break
+                    } catch (e: Exception) {
+                        currentCoroutineContext().ensureActive()
                         if (e !is HttpError) a.dead += h
-                        throw e
                     }
-                    val (apps, mirror, stars) = fetchSet(
-                        cfg,
-                        appsUrlOverride = appsUrl,
-                        mirrorUrlOverride = mirrorUrl,
-                        ts = ts,
-                        a = a,
-                        catalogClient = catalogClient,
-                        starsEnabled = starsEnabled,
-                        mirrorEnabled = mirrorEnabled,
-                    )
-                    return CatalogLoad(apps, mirror, cfg, label, stars = stars)
-                } catch (_: Exception) {
+                }
+                found
+            }
+            val mirror = async {
+                if (!mirrorEnabled) null
+                else mirrorUrls.distinct().firstNotNullOfOrNull { fetchMirror(it, a, catalogClient) }
+            }
+            val stars = async { if (starsEnabled) fetchStars(a, catalogClient) else null }
+            var apps: JsonElement? = null
+            var source = ""
+            for ((i, u) in appsUrls.distinct().withIndex()) {
+                val h = host(u); if (h in a.dead) continue
+                try {
+                    val parsed = json.parseToJsonElement(fetchText(u, ts, manual, catalogClient))
+                    if (!CatalogProcessor.isUsableCatalog(parsed)) throw IOException("Invalid or empty apps JSON from $u")
+                    apps = parsed; source = labels.getOrNull(i) ?: "Mirror ${i + 1}"; break
+                } catch (e: Exception) {
                     currentCoroutineContext().ensureActive()
+                    if (e !is HttpError && e !is IOException) a.dead += h
+                    else if (e is IOException && e !is HttpError && "Invalid or empty" !in (e.message ?: "")) a.dead += h
                 }
             }
-            return null
+            val rawApps = apps ?: run { config.cancel(); mirror.cancel(); stars.cancel(); return@coroutineScope null }
+            CatalogLoad(rawApps, mirror.await(), config.await() ?: StoreConfig(), source, stars = stars.await())
         }
     }
 

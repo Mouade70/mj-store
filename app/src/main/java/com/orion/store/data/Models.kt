@@ -151,6 +151,9 @@ data class StoreCollection(
 object Defaults {
     const val CACHE_VERSION = "v1_6"
     const val NETWORK_TIMEOUT_MS = 8000L
+    /** MJ Store's own repository: self-update (OTA), release notes, issues and share links point here, never at upstream. */
+    const val MJ_REPO_URL = "https://github.com/Mouade70/mj-store"
+    const val MJ_ISSUES_URL = "$MJ_REPO_URL/issues/new"
     const val RELEASES_API = "https://api.github.com/repos/Mouade70/mj-store/releases?per_page=8"
     const val MIRROR_JSON = "https://raw.githubusercontent.com/RookieEnough/Orion-Data/data/mirror.json"
     /** owner/repo (lowercase) to GitHub stars, built by the mirror workflow so the app never spends API calls on it. */
@@ -159,8 +162,8 @@ object Defaults {
     val CONFIG_URLS = listOf(
         "https://raw.githubusercontent.com/RookieEnough/Orion-Data/main/config.json",
         "https://gitlab.com/Grininja/orion-data/-/raw/main/config.json",
-        "https://codeberg.org/RookieZ/Orion-Data/raw/branch/main/config.json",
         "https://cdn.jsdelivr.net/gh/RookieEnough/Orion-Data@main/config.json",
+        "https://codeberg.org/RookieZ/Orion-Data/raw/branch/main/config.json",
     )
     /**
      * The tiered data plane. Release history is no longer one monolithic mirror.json:
@@ -175,27 +178,40 @@ object Defaults {
     val APPS_URLS = listOf(
         "https://raw.githubusercontent.com/RookieEnough/Orion-Data/data/apps.json",
         "https://gitlab.com/Grininja/orion-data/-/raw/data/apps.json",
-        "https://codeberg.org/RookieZ/Orion-Data/raw/branch/data/apps.json",
         "https://cdn.jsdelivr.net/gh/RookieEnough/Orion-Data@data/apps.json",
+        "https://codeberg.org/RookieZ/Orion-Data/raw/branch/data/apps.json",
+    )
+    /** The human-edited catalog on `main`: same entries, versions not pre-resolved. Last resort when every
+     *  `data`-branch host fails, so a broken data pipeline cannot empty the store. */
+    val APPS_MAIN_URLS = listOf(
+        "https://raw.githubusercontent.com/RookieEnough/Orion-Data/main/apps.json",
+        "https://gitlab.com/Grininja/orion-data/-/raw/main/apps.json",
+        "https://cdn.jsdelivr.net/gh/RookieEnough/Orion-Data@main/apps.json",
+        "https://codeberg.org/RookieZ/Orion-Data/raw/branch/main/apps.json",
     )
     val MIRROR_URLS = listOf(
         "https://raw.githubusercontent.com/RookieEnough/Orion-Data/data/mirror.json",
         "https://gitlab.com/Grininja/orion-data/-/raw/data/mirror.json",
-        "https://codeberg.org/RookieZ/Orion-Data/raw/branch/data/mirror.json",
         "https://cdn.jsdelivr.net/gh/RookieEnough/Orion-Data@data/mirror.json",
+        "https://codeberg.org/RookieZ/Orion-Data/raw/branch/data/mirror.json",
     )
-    val MIRROR_LABELS = listOf("GitHub", "GitLab", "Codeberg", "JSDelivr")
+    val MIRROR_LABELS = listOf("GitHub", "GitLab", "JSDelivr", "Codeberg")
     val MICROG_DEPENDENT_APPS = setOf("youtube-revanced", "yt-music-revanced", "google-photos-revanced")
     const val MICROG_INFO_URL = "https://github.com/microg/GmsCore/wiki"
     /** The last release under the old package name. The catalog keeps only the newest dozen, so it is opened on GitHub. */
     const val MICROG_OLD_URL = "https://github.com/MorpheApp/MicroG-RE/releases/tag/7.6.2"
-    val DEV_SOCIALS = SocialLinks("https://github.com/Mouade70", "https://github.com/Mouade70/mj-store", "https://github.com/Mouade70/mj-store", "https://github.com/Mouade70/mj-store")
-    val DONATION = DonationConfig("https://github.com/Mouade70/mj-store", "", "github.com/Mouade70/mj-store")
+    // Only channels MJ Store actually has. Empty fields are hidden by the UI instead of
+    // dressing the GitHub repo up as X, Discord or a donation page it is not.
+    val DEV_SOCIALS = SocialLinks(github = "https://github.com/Mouade70")
+    val DONATION = DonationConfig()
     val DEV_PROFILE = DevProfile("Mouade · MJ", "", "MJ Store — open-source apps, clean design, real products.")
     const val SUPPORT_EMAIL = "djallelmouade06@gmail.com"
     const val EASTER_EGG = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
     const val SELF_PACKAGE = "app.mjstore.android"
-    const val UNITY_GAME_ID = "" // MJ Store ships no ad account; rewarded ads stay disabled until MJ configures its own
+    /** MJ Store ships no ad SDK and no ad account; Fuel the Code stays honestly disabled until MJ configures its own. */
+    const val ADS_ENABLED = false
+    /** No MJ Store leaderboard backend exists yet; the upstream relay must not receive MJ users' entries. */
+    const val LEADERBOARD_URL = ""
     val PACKAGE_SUFFIXES = listOf(
         ".preview", ".debug", ".test", ".beta", ".canary", ".dev", ".alpha", ".nightly", ".staging", ".release",
         ".prerelease", ".pre", ".rc", ".fdroid", ".foss", ".libre", ".github", ".insider", ".snapshot", ".next",
@@ -208,12 +224,12 @@ object Defaults {
     )
     val PTR_CHARACTERS = listOf("cat", "dog", "pokeball", "shield", "owl", "robot", "ghost", "kitty", "bunny", "batman")
     val FAQS = listOf(
-        FAQItem("Why do scanner apps say MJ Store has trackers?", "Scanner apps like AppManager flag the Unity Ads SDK inside MJ Store. That SDK exists for exactly one feature: the optional ad-watching in the About tab (Fuel the Code), where watching ads supports me and earns you XP and unlocks badges. No analytics, no data mining, no data selling. The app is open source so anyone can verify it, and ads are 100% optional with nothing running in the background.", "fa-magnifying-glass"),
+        FAQItem("Does MJ Store have trackers or ads?", "No ad SDK and no analytics ship in MJ Store. Fuel the Code (the optional ad-watching quest) is disabled until MJ Store has its own ad account, so nothing ad-related runs in the background. The app is open source so anyone can verify it.", "fa-magnifying-glass"),
         FAQItem("Is MJ Store safe?", "Absolutely. MJ Store is completely open-source. This means our code is public on GitHub for anyone to audit. We believe in transparency: no hidden trackers, no data mining, just a clean gateway to apps.", "fa-shield-cat"),
-        FAQItem("Are apps on MJ Store safe?", "Yes. I personally review and mod them using tools available on their official repositories to ensure they are safe, functional, and privacy-respecting before they land here.", "fa-check-double"),
-        FAQItem("Are ReVanced builds safe?", "Yes. These builds are automated via GitHub Actions bots, not manually patched. They use the official ReVanced CLI and patches on APKs sourced from APKMirror, Uptodown, and APKPure. The process runs daily at 6 AM. The entire build pipeline is transparent and open-source: https://github.com/RookieEnough/Revanced-AutoBuilds", "fa-robot"),
+        FAQItem("Are apps on MJ Store safe?", "Listings come from the public Orion-Data catalog (MJ Store is a GPL-3.0 fork of Orion Store and does not run its own catalog yet), and downloads come from each app's own release source, which MJ Store shows before you install. Check the source and use the built-in scans; no store can guarantee a third-party build.", "fa-check-double"),
+        FAQItem("Are ReVanced builds safe?", "Yes. These builds are automated via GitHub Actions bots, not manually patched. They use the official ReVanced CLI and patches on APKs sourced from APKMirror, Uptodown, and APKPure. The process runs daily at 6 AM.", "fa-robot"),
         FAQItem("Installation failed?", "If you see 'App not installed' or 'Package conflicts', it's likely a signature mismatch. You cannot install a modded app over the original Play Store version or a different mod. Uninstall the existing app first, then install the one from MJ Store.", "fa-file-signature"),
-        FAQItem("Download not working?", "Don't panic! Just head to the app's detail page and click the 'Report' icon (⚠️) in the top right corner. It will pre-fill an email so I can fix it ASAP.", "fa-bug"),
+        FAQItem("Download not working?", "Don't panic! Just head to the app's detail page and tap the 'Report' icon in the top right corner. It will pre-fill an email so it can be looked into.", "fa-bug"),
         FAQItem("Will there be more apps?", "Yes, if there'll be more interesting apps to add on. As long as I find open-source or useful tools that deserve a spotlight, the library will keep growing.", "fa-layer-group"),
         FAQItem("How can I support?", "MJ Store is free and open source. Star the project on GitHub to support it.", "fa-heart"),
         FAQItem("Is there any hidden easter egg?", "Where the Architect stares, the secret sleeps.\n\nCount the legs of a spider. Count the vertices of a cube.\n\nStrike the Visage that many times.\n\nThe Golden Truth awaits those who know the rules... and so do I.", "fa-user-secret"),

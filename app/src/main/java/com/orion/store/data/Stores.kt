@@ -331,14 +331,14 @@ val MAX_DOWNLOADS = 1..10
     /** How the two docks are drawn: stacked puts the parked dock behind the front one, flat shows only the front dock. */
     val dockStyle: String = "stacked",
     /** Optional single circle shortcut after the dock ("none", "search", "submit", "downloads", "orbit_add", "settings", "profile"). */
-    val dockAction: String = "none",
+    val dockAction: String = "search",
     /** Optional Back arrow icon in the top bar of app detail pages. System/gesture back always works either way. */
     val showDetailBackArrow: Boolean = false,
 ) {
     companion object {
-        val DEFAULT_DOCK1_TABS = listOf("android", "pc", "tv", "about")
-        val DEFAULT_DOCK2_TABS = listOf("orbit", "myapps", "shizu", "magisk")
-        val CONFIGURABLE_DOCK_TABS = listOf("android", "pc", "tv", "orbit", "shizu", "magisk", "myapps")
+        val DEFAULT_DOCK1_TABS = listOf("android", "myapps")
+        val DEFAULT_DOCK2_TABS = emptyList<String>()
+        val CONFIGURABLE_DOCK_TABS = listOf("android", "myapps")
         val SYSTEM_DARK_THEMES = listOf("dark", "dusk", "oled")
         val AUTO_UPDATE_SCOPES = listOf("both", "library", "orbit")
         val DOCK_ACTIONS = listOf("none", "search", "submit", "downloads", "orbit_add", "settings", "profile")

@@ -78,8 +78,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.system.exitProcess
 
-const val ORION_SITE = "https://github.com/Mouade70/mj-store"
-const val WORKER_URL = "https://orion-relay.sarthaksinha5088.workers.dev/"
+const val MJ_SITE = Defaults.MJ_REPO_URL
 
 /** Showcase badge visuals, shared with the profile sheet. */
 val BADGES: Map<String, Pair<ImageVector, Color>> = mapOf(
@@ -159,9 +158,9 @@ fun AboutTab(vm: MainViewModel, padding: PaddingValues) {
         item("header") { Header(vm) }
         item("hero") {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp).reveal(0), horizontalAlignment = Alignment.CenterHorizontally) {
-                DevCoin(vm, profile, slots, flipped) { if (flipped) { leaderboard = true; vm.haptic(H.MEDIUM) } else flipped = true }
+                DevCoin(vm, profile, slots, flipped) { if (flipped && Defaults.LEADERBOARD_URL.isNotBlank()) { leaderboard = true; vm.haptic(H.MEDIUM) } else flipped = !flipped }
                 Text(profile.name, style = MaterialTheme.typography.displaySmallEmphasized)
-                Text(if (flipped) stringResource(R.string.about_tap_again_for_the_hall_of) else stringResource(R.string.about_tap_the_coin_to_flip_it), style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                Text(if (flipped && Defaults.LEADERBOARD_URL.isNotBlank()) stringResource(R.string.about_tap_again_for_the_hall_of) else stringResource(R.string.about_tap_the_coin_to_flip_it), style = MaterialTheme.typography.labelMedium, color = cs.primary)
                 Text(profile.bio, Modifier.padding(horizontal = 36.dp, vertical = 10.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
             }
         }
@@ -175,7 +174,8 @@ fun AboutTab(vm: MainViewModel, padding: PaddingValues) {
         val connect = @Composable { m: Modifier -> Group(stringResource(R.string.guide_connect), m.reveal(2)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 listOf(Triple(Sym.BrandGitHub, "GitHub", Gray) to socials.github, Triple(Sym.BrandX, "X", Color(0xFF64748B)) to socials.x, Triple(Sym.BrandDiscord, "Discord", Color(0xFF5865F2)) to socials.discord,
-                    Triple(Sym.Public, stringResource(R.string.about_website), Color(0xFF6366F1)) to ORION_SITE)
+                    Triple(Sym.Public, stringResource(R.string.about_website), Color(0xFF6366F1)) to MJ_SITE)
+                    .filter { it.second.isNotBlank() }
                     .forEachIndexed { i, (spec, url) ->
                         val (bg, fg) = tonal(spec.third)
                         val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -438,7 +438,7 @@ fun LeaderboardSheet(vm: MainViewModel, onDismiss: () -> Unit, onSubmit: () -> U
     var entries by remember { mutableStateOf<List<LeaderboardEntry>?>(null) }; var error by remember { mutableStateOf(false) }; var nonce by remember { mutableIntStateOf(0) }
     LaunchedEffect(nonce) {
         error = false; entries = null
-        runCatching { json.decodeFromString(ListSerializer(LeaderboardEntry.serializer()), Net.text(WORKER_URL)).sortedByDescending { it.xp } }.onSuccess { entries = it }.onFailure { error = true }
+        runCatching { check(Defaults.LEADERBOARD_URL.isNotBlank()) { "Leaderboard is not configured in MJ Store" }; json.decodeFromString(ListSerializer(LeaderboardEntry.serializer()), Net.text(Defaults.LEADERBOARD_URL)).sortedByDescending { it.xp } }.onSuccess { entries = it }.onFailure { error = true }
     }
     val cooldown = s.lastSubmissionTime > 0 && System.currentTimeMillis() - s.lastSubmissionTime < 3_600_000
     OrionSheet(onDismiss) {
@@ -520,7 +520,7 @@ fun isProfane(text: String, list: Collection<String>): Boolean {
     return list.any { (ASCII_TERM.matches(it) && it in norm) || it in raw }
 }
 
-/** Port of utils/crypto.ts: SHA-256 over sorted `key:value` pairs joined by `|`, plus the shared salt. */
+/** SHA-256 over sorted `key:value` pairs joined by `|`, plus the shared salt. Only used once an MJ Store leaderboard backend exists. */
 fun leaderboardSignature(data: Map<String, Any>): String =
     MessageDigest.getInstance("SHA-256").digest((data.keys.sorted().joinToString("|") { "$it:${data[it]}" } + "ORION_OMEGA_PROTOCOL_X9_SECURE_HASH_V1").toByteArray())
         .joinToString("") { "%02x".format(it) }
@@ -533,7 +533,9 @@ suspend fun postLeaderboard(s: Settings, xp: Long, name: String, avatarUrl: Stri
         putJsonObject("data") { payload.forEach { (k, v) -> if (v is String) put(k, v) else put(k, (v as Number).toLong()) } }
         put("signature", leaderboardSignature(payload))
     }.toString()
-    return Net.postJson(WORKER_URL, body)
+    // No MJ Store leaderboard backend exists yet; never post MJ users' entries to the upstream relay.
+    if (Defaults.LEADERBOARD_URL.isBlank()) return 503 to "{\"error\":\"Leaderboard is not configured in MJ Store yet\"}"
+    return Net.postJson(Defaults.LEADERBOARD_URL, body)
 }
 
 @Composable

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+ splash: the cookie springs open while turning, then triangle, circle and square pop in. Older versions draw ic_splash as-is. -->
+<!-- Android 12+ splash: the MJ bag settles in, then handle, M, J and rivets pop in. Older versions draw ic_splash as-is. -->
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:drawable="@drawable/ic_splash">
     <target android:name="blob">
@@ -18,8 +18,8 @@
                     <keyframe android:fraction="1" android:value="1" />
                 </propertyValuesHolder>
                 <propertyValuesHolder android:propertyName="rotation" android:valueType="floatType">
-                    <keyframe android:fraction="0" android:value="-120" />
-                    <keyframe android:fraction="0" android:value="-120" />
+                    <keyframe android:fraction="0" android:value="-10" />
+                    <keyframe android:fraction="0" android:value="-10" />
                     <keyframe android:fraction="0.9" android:value="0" android:interpolator="@android:interpolator/fast_out_slow_in" />
                     <keyframe android:fraction="1" android:value="0" />
                 </propertyValuesHolder>

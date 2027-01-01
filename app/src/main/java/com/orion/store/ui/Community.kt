@@ -77,21 +77,13 @@ import coil3.compose.AsyncImage
 import com.orion.store.R
 import com.orion.store.data.*
 import com.orion.store.platform.SoundEvent
-import com.unity3d.ads.IUnityAdsInitializationListener
-import com.unity3d.ads.IUnityAdsLoadListener
-import com.unity3d.ads.IUnityAdsShowListener
-import com.unity3d.ads.UnityAds
-import com.unity3d.ads.UnityAdsShowOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import java.net.URI
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlin.math.ceil
 import kotlin.math.min
 
@@ -145,8 +137,6 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
 
 // ---------------- Ad donation quest ----------------
 
-private const val PLACEMENT = "Rewarded_Android"
-private const val AD_PROBE = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"
 private val LOADING_MESSAGES = listOf(R.string.community_summoning_the_hero, R.string.community_sharpening_swords, R.string.community_establishing_uplink, R.string.community_buffering_video_stream, R.string.community_generating_terrain, R.string.community_loading_boss_assets)
 private data class Card(val lvl: Int, @StringRes val title: Int, @StringRes val msg: Int, val icon: ImageVector, val color: Color)
 private val Indigo = Color(0xFF6366F1)
@@ -241,41 +231,17 @@ private fun NextBoss(ads: Int) {
     }
 }
 
-/** Unity starts on first use: initializing at boot spun up its WebView on the main thread and hitched the first seconds. */
-private suspend fun unityLoad(ctx: Context) {
-    if (Defaults.UNITY_GAME_ID.isBlank()) throw IllegalStateException("Ads are not configured in MJ Store")
-    // Its startup hook is removed from the manifest so Unity never runs at app start; it runs here, on the first ad
-    if (!UnityAds.isInitialized) androidx.startup.AppInitializer.getInstance(ctx.applicationContext).initializeComponent(com.unity3d.services.core.configuration.AdsSdkInitializer::class.java)
-    if (!UnityAds.isInitialized) suspendCancellableCoroutine { c ->
-        UnityAds.initialize(ctx.applicationContext, Defaults.UNITY_GAME_ID, false, object : IUnityAdsInitializationListener {
-            override fun onInitializationComplete() { if (c.isActive) c.resume(Unit) }
-            override fun onInitializationFailed(e: UnityAds.UnityAdsInitializationError?, m: String?) { if (c.isActive) c.resumeWithException(Exception(m ?: e?.name ?: "init failed")) }
-        })
-    }
-    unityLoadAd()
-}
-
-private suspend fun unityLoadAd() = suspendCancellableCoroutine { c ->
-    UnityAds.load(PLACEMENT, object : IUnityAdsLoadListener {
-        override fun onUnityAdsAdLoaded(p: String?) { if (c.isActive) c.resume(Unit) }
-        override fun onUnityAdsFailedToLoad(p: String?, e: UnityAds.UnityAdsLoadError?, m: String?) { if (c.isActive) c.resumeWithException(Exception(m ?: e?.name ?: "load failed")) }
-    })
-}
-
+/**
+ * MJ Store ships no ad SDK and has no ad account, so Fuel the Code cannot pay out yet.
+ * The quest shell stays, but it says so plainly instead of blaming an ad blocker or a VPN
+ * (the old flow probed Google's ad host and failed Unity init with a blank game ID).
+ * Re-adding ads means adding MJ Store's own SDK/account here, behind [Defaults.ADS_ENABLED].
+ */
 private class AdSkipped : Exception("skipped")
+private class AdsNotConfigured : Exception("ads not configured")
 
-private suspend fun unityShow(a: Activity) = suspendCancellableCoroutine { c ->
-    UnityAds.show(a, PLACEMENT, UnityAdsShowOptions(), object : IUnityAdsShowListener {
-        override fun onUnityAdsShowFailure(p: String?, e: UnityAds.UnityAdsShowError?, m: String?) { if (c.isActive) c.resumeWithException(Exception(m ?: e?.name ?: "show failed")) }
-        override fun onUnityAdsShowStart(p: String?) = Unit
-        override fun onUnityAdsShowClick(p: String?) = Unit
-        // A skipped ad funds nothing, so it earns nothing
-        override fun onUnityAdsShowComplete(p: String?, s: UnityAds.UnityAdsShowCompletionState?) {
-            if (!c.isActive) return
-            if (s == UnityAds.UnityAdsShowCompletionState.COMPLETED) c.resume(Unit) else c.resumeWithException(AdSkipped())
-        }
-    })
-}
+private suspend fun adLoad(ctx: Context) { throw AdsNotConfigured() }
+private suspend fun adShow(a: Activity) { throw AdsNotConfigured() }
 
 @Composable
 fun AdDonationSheet(vm: MainViewModel, onDismiss: () -> Unit) {
@@ -286,6 +252,11 @@ fun AdDonationSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     val card = storyCard(result); val prev = if (streak > 0) storyCard(streak) else null
     val boss = QUEST_BOSSES.any { it.lvl == result }
     LaunchedEffect(Unit) {
+        if (!Defaults.ADS_ENABLED) {
+            reason = ctx.getString(R.string.community_ads_not_configured_body)
+            view = "disabled"
+            return@LaunchedEffect
+        }
         var preloaded = false
         reason = when {
             ctx.getSystemService(ConnectivityManager::class.java)?.activeNetwork == null -> ctx.getString(R.string.community_no_internet_connection)
@@ -294,8 +265,7 @@ fun AdDonationSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                 when {
                     sec?.isVpnActive == true -> ctx.getString(R.string.community_vpn_detected)
                     sec?.hasProxy == true -> ctx.getString(R.string.community_proxy_filter_detected)
-                    Net.alive(AD_PROBE, 3000) -> ""
-                    runCatching { unityLoad(ctx) }.isSuccess -> { preloaded = true; "" }
+                    runCatching { adLoad(ctx) }.isSuccess -> { preloaded = true; "" }
                     else -> ctx.getString(R.string.community_ad_blocker_detected)
                 }
             }
@@ -304,7 +274,7 @@ fun AdDonationSheet(vm: MainViewModel, onDismiss: () -> Unit) {
         when {
             reason.isNotEmpty() -> view = "violation"
             limit != null -> { reason = limit; view = "noad" }
-            else -> { if (!preloaded) launch { runCatching { unityLoad(ctx) } }; view = "intro" }
+            else -> { if (!preloaded) launch { runCatching { adLoad(ctx) } }; view = "intro" }
         }
     }
     LaunchedEffect(view) { if (view == "loading") { msg = 0; while (true) { delay(1200); msg = (msg + 1) % LOADING_MESSAGES.size } } }
@@ -321,9 +291,9 @@ fun AdDonationSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     }
     fun play() { scope.launch {
         val a = ctx.activity() ?: return@launch noAd(Exception())
-        try { unityShow(a); complete() } catch (e: AdSkipped) { noAd(e) } catch (_: Exception) {
+        try { adShow(a); complete() } catch (e: AdSkipped) { noAd(e) } catch (_: Exception) {
             view = "loading"
-            try { unityLoad(ctx); delay(6000); unityShow(a); complete() } catch (e: Exception) { noAd(e) }
+            try { adLoad(ctx); delay(6000); adShow(a); complete() } catch (e: Exception) { noAd(e) }
         }
     } }
     OrionSheet(onDismiss) {
@@ -334,6 +304,12 @@ fun AdDonationSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (v) {
                     "checking" -> { LoadingIndicator(Modifier.size(96.dp)); Text(stringResource(R.string.community_verifying_integrity), style = ty.titleMediumEmphasized) }
+                    "disabled" -> {
+                        Lead(stringResource(R.string.community_ads_not_configured_title), stringResource(R.string.about_fuel_the_code), reason, cs.primary, center = true) {
+                            Blob(Sym.VolunteerActivism, cs.primary, 88, MaterialShapes.Sunny)
+                        }
+                        CtaButton(stringResource(R.string.community_understand_return), close, tonal = true)
+                    }
                     "violation" -> {
                         Lead(stringResource(R.string.community_signal_jammed), stringResource(R.string.community_to_protect_the_economy_from_farming), reason, cs.error, center = true) {
                             Blob(Sym.GppBad, cs.error, 88, MaterialShapes.Cookie7Sided)
@@ -373,7 +349,7 @@ fun AdDonationSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                         TextButton(close, Modifier.fillMaxWidth()) { Text(stringResource(R.string.community_stay_at_camp_close)) }
                     }
                     "urgent" -> {
-                        RemoteIcon(Defaults.DEV_PROFILE.image.orEmpty(), "R", 96.dp, shape = MaterialShapes.Cookie9Sided.toShape())
+                        RemoteIcon(Defaults.DEV_PROFILE.image.orEmpty(), "M", 96.dp, shape = MaterialShapes.Cookie9Sided.toShape())
                         Text(stringResource(R.string.community_orion_is_in_danger), style = ty.headlineSmallEmphasized, color = cs.error, textAlign = TextAlign.Center)
                         Text(buildAnnotatedString {
                             append(stringResource(R.string.community_listen_to_me_the_entropy_legion))
@@ -941,7 +917,7 @@ fun CustomBundleSheet(vm: MainViewModel, onDismiss: () -> Unit) = OrionSheet(onD
                     runCatching {
                         save(true)
                         val body = bundleIssueBody(title.trim(), desc.trim(), icon, COLOR_CHOICES[color], picked, all, s.userProfile?.name)
-                        vm.tracker.open("https://github.com/RookieEnough/Orion-Data/issues/new?title=${enc("[Bundle] ${title.trim()}")}&body=${enc(body)}&labels=bundle-submission")
+                        vm.tracker.open("${Defaults.MJ_ISSUES_URL}?title=${enc("[Bundle] ${title.trim()}")}&body=${enc(body)}&labels=bundle-submission")
                     }.onSuccess { step = 3; vm.haptic(H.SUCCESS) }.onFailure { err = it.message ?: ctx.getString(R.string.community_could_not_submit_bundle_try_again) }
                 }, modifier = Modifier.weight(1f).height(56.dp), enabled = can, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.common_submit)) }
             }

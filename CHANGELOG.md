@@ -1,3 +1,9 @@
+## 1.1.0
+- iOS 26 / App Store-inspired redesign: Today/Library/About, glass search, large titles
+- Catalog loading robustness, honest error/retry
+- Removed legacy Orion navigation/links; OTA via Mouade70/mj-store
+- New geometric MJ icon
+
 # Changelog
 
 All notable changes to **MJ Store** are documented here.

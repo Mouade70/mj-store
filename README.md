@@ -80,17 +80,22 @@ Inherited from Orion Store and present in this codebase:
   model that runs offline (downloaded on first use, not shipped in the APK).
 - **Personalization** — Material 3 Expressive design with light, dark, dusk
   and OLED themes, Material You colors, custom palettes, layouts and tabs.
-- **Community features** — app submissions, custom bundles, a leaderboard and
-  an XP/level system, inherited from upstream.
+- **Community features** — app submissions, custom bundles and an XP/level
+  system, inherited from upstream. The leaderboard and ad-watching quest are
+  disabled until MJ Store has its own backend/ad account; no ad SDK ships.
 
 ## Catalog data
 
 MJ Store is a client only. The catalog it displays — `apps.json`, remote
 configuration, mirrors, star counts and release metadata — is maintained in
 **[RookieEnough/Orion-Data](https://github.com/RookieEnough/Orion-Data)** and
-fetched at runtime from its public endpoints, with Codeberg and jsDelivr
-mirrors as fallbacks. MJ Store does not control that data: listings can change
-or disappear upstream, and catalog corrections belong in Orion-Data, not here.
+fetched at runtime from its public endpoints (GitHub, GitLab, jsDelivr and
+Codeberg mirrors, plus the main-branch catalog and a built-in snapshot as
+fallbacks). Only the catalog fields of that config are trusted: its
+store-version, maintenance, announcement, social and donation fields describe
+Orion Store and are stripped on parse, and MJ Store self-updates only from
+[Mouade70/mj-store](https://github.com/Mouade70/mj-store) releases. MJ Store
+does not control the catalog data: listings can change or disappear upstream.
 
 Downloads themselves come from each app's upstream release source. Always
 check that a release really comes from the developer you expect before
@@ -137,12 +142,6 @@ key, so losing it means users must uninstall and reinstall.
 You can also open the project folder in Android Studio and run the `app`
 configuration on a device.
 
-### Legacy web app
-
-The `Orion Legacy/` directory contains Orion Store's original React +
-Capacitor web app (1.x), kept from upstream for reference. It is not part of
-the MJ Store Android build.
-
 ## Documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the app is put together.
@@ -155,11 +154,10 @@ the MJ Store Android build.
 
 ## Contributing
 
-Issues and pull requests for the MJ Store client are welcome in this
-repository once it is published. Catalog listing problems (missing apps, wrong
-versions, broken metadata) belong in
-[Orion-Data](https://github.com/RookieEnough/Orion-Data), since that is where
-the data lives.
+Issues and pull requests for MJ Store are welcome in this repository,
+including catalog listing problems (missing apps, wrong versions, broken
+metadata); catalog data itself currently lives in Orion-Data (see above), so
+some fixes are forwarded upstream.
 
 By contributing you agree that your work is licensed under GPL-3.0, the same
 license as the rest of the project.

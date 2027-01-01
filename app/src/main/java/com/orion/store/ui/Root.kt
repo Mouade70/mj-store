@@ -776,13 +776,13 @@ private fun NavIcon(n: NavItem, on: Boolean, updates: Int) {
 fun Header(vm: MainViewModel) {
     val s = LocalS.current; val d = LocalD.current; val cs = MaterialTheme.colorScheme
     val subtitle = NAV.firstOrNull { it.tab == vm.tab }?.subtitle?.let { stringResource(it) } ?: ""
-    Row(Modifier.fillMaxWidth().height(72.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(84.dp).padding(start = 20.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         val searchInCircle = s.dockAction == "search" && vm.tab != Tab.ABOUT
         Box(Modifier.weight(1f)) {
             if (vm.tab == Tab.ABOUT || searchInCircle) Row(verticalAlignment = Alignment.CenterVertically) {
                 val headTitle = if (searchInCircle) stringResource(R.string.vm_orion_store)
                     else subtitle.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-                Logo(vm); Spacer(Modifier.width(12.dp)); Text(headTitle, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Logo(vm); Spacer(Modifier.width(12.dp)); Text(headTitle, style = MaterialTheme.typography.displaySmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else SearchPill(vm, subtitle, focusSignal = vm.searchFocusTick)
         }
         AnimatedVisibility(vm.storeUpdateAvailable) {
@@ -849,7 +849,7 @@ private const val TV_BUG_URL = "https://github.com/Mouade70/mj-store/issues/new?
 @Composable
 private fun Logo(vm: MainViewModel) {
     val cs = MaterialTheme.colorScheme
-    Box(Modifier.size(40.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(cs.primary).clickable(onClick = vm::titleClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(cs.onSurface).clickable(onClick = vm::titleClick), contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.ic_splash_logo), stringResource(R.string.vm_orion_store), Modifier.size(40.dp), tint = cs.onPrimary)
     }
 }

@@ -1,10 +1,10 @@
 ---
 name: Bug report
-about: Something is broken in the Orion Store app
+about: Something is broken in the MJ Store app
 labels: bug
 ---
 
-**Orion version:** (About tab → version, e.g. 3.5.0)
+**MJ Store version:** (About tab → version, e.g. 1.0.0)
 
 **Device / Android:** (e.g. Pixel 8 / Android 16)
 

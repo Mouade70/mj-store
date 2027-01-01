@@ -168,7 +168,7 @@ class LogicTest {
 
     @Test fun submissionUrls() {
         val u = submissionIssueUrl("[]", 2, "Foo", "1.5.5")
-        assertTrue(u.startsWith("https://github.com/RookieEnough/Orion-Data/issues/new?title="))
+        assertTrue(u.startsWith("https://github.com/Mouade70/mj-store/issues/new?title="))
         assertTrue(enc("App Submission [2 Apps] - Foo") in u)
         val body = bundleIssueBody("T", "D", "fa-bolt", "c", listOf("a", "zz"), listOf(AppItem(id = "a", name = "A", packageName = "p.a")), null)
         assertTrue("- **A** (`a`) · `p.a`" in body)
@@ -545,6 +545,12 @@ class LogicTest {
         """.trimIndent()
         val c = json.decodeFromString<StoreConfig>(raw)
         assertEquals("3.6.0-beta.1", c.storeBeta?.latestVersion)
+        // But parsed as catalog config, upstream's store-identity fields are stripped: MJ Store
+        // must never force-update onto the Orion APK or speak with Orion's announcements.
+        val parsed = CatalogProcessor.parseConfig(raw)
+        assertNull(parsed.latestStoreVersion); assertNull(parsed.minStoreVersion)
+        assertNull(parsed.storeDownloadUrl); assertNull(parsed.storeBeta)
+        assertNull(parsed.announcement); assertFalse(parsed.maintenanceMode)
         assertTrue(c.storeBeta?.enabled == true)
         assertTrue(c.storeBeta!!.downloadUrl.endsWith("3.6.0-beta.1/app-release.apk"))
         // Absent block: the toggle still exists; nothing beta is offered
@@ -1186,20 +1192,22 @@ class LogicTest {
         assertEquals(Defaults.CONFIG_URLS.size, Defaults.APPS_URLS.size)
         assertEquals(Defaults.CONFIG_URLS.size, Defaults.MIRROR_URLS.size)
         assertEquals(Defaults.CONFIG_URLS.size, Defaults.MIRROR_LABELS.size)
-        assertEquals(listOf("GitHub", "GitLab", "Codeberg", "JSDelivr"), Defaults.MIRROR_LABELS)
+        assertEquals(listOf("GitHub", "GitLab", "JSDelivr", "Codeberg"), Defaults.MIRROR_LABELS)
         assertEquals("https://gitlab.com/Grininja/orion-data/-/raw/main/config.json", Defaults.CONFIG_URLS[1])
-        assertEquals("https://codeberg.org/RookieZ/Orion-Data/raw/branch/main/config.json", Defaults.CONFIG_URLS[2])
+        assertEquals("https://cdn.jsdelivr.net/gh/RookieEnough/Orion-Data@main/config.json", Defaults.CONFIG_URLS[2])
+        assertEquals("https://codeberg.org/RookieZ/Orion-Data/raw/branch/main/config.json", Defaults.CONFIG_URLS[3])
         assertEquals("https://raw.githubusercontent.com/RookieEnough/Orion-Data/data/apps.json", Defaults.APPS_URLS[0])
         assertEquals("https://gitlab.com/Grininja/orion-data/-/raw/data/apps.json", Defaults.APPS_URLS[1])
-        assertEquals("https://codeberg.org/RookieZ/Orion-Data/raw/branch/data/apps.json", Defaults.APPS_URLS[2])
-        assertEquals("https://cdn.jsdelivr.net/gh/RookieEnough/Orion-Data@data/apps.json", Defaults.APPS_URLS[3])
+        assertEquals("https://cdn.jsdelivr.net/gh/RookieEnough/Orion-Data@data/apps.json", Defaults.APPS_URLS[2])
+        assertEquals("https://codeberg.org/RookieZ/Orion-Data/raw/branch/data/apps.json", Defaults.APPS_URLS[3])
+        assertEquals(Defaults.APPS_URLS.size, Defaults.APPS_MAIN_URLS.size)
         assertEquals("https://raw.githubusercontent.com/RookieEnough/Orion-Data/data/mirror.json", Defaults.MIRROR_URLS[0])
         assertEquals("https://gitlab.com/Grininja/orion-data/-/raw/data/mirror.json", Defaults.MIRROR_URLS[1])
-        assertEquals("https://codeberg.org/RookieZ/Orion-Data/raw/branch/data/mirror.json", Defaults.MIRROR_URLS[2])
-        assertEquals("https://cdn.jsdelivr.net/gh/RookieEnough/Orion-Data@data/mirror.json", Defaults.MIRROR_URLS[3])
+        assertEquals("https://cdn.jsdelivr.net/gh/RookieEnough/Orion-Data@data/mirror.json", Defaults.MIRROR_URLS[2])
+        assertEquals("https://codeberg.org/RookieZ/Orion-Data/raw/branch/data/mirror.json", Defaults.MIRROR_URLS[3])
     }
 
-    @Test fun mirrorFallbackStaysOnSingleHost() = kotlinx.coroutines.runBlocking {
+    @Test fun catalogFilesFallBackIndependentlyPerMirror() = kotlinx.coroutines.runBlocking {
         var trapHits = 0
         var h0ConfigMode = "ok"
         var h0AppsMode = "ok"
@@ -1264,46 +1272,49 @@ class LogicTest {
 
             suspend fun load() = Repository.loadCatalogFromHosts(cfgUrls, appsUrls, mirrorUrls, labels, ts = "1", configClient = client, catalogClient = client, starsEnabled = false)
 
-            // 1. Healthy Host0 ignores config.appsJsonUrl / config.mirrorJsonUrl
+            // 1. Healthy Host0 ignores config.appsJsonUrl / config.mirrorJsonUrl, and the upstream
+            // announcement is stripped at parse time.
             val ok0 = load()!!
             assertEquals("Host0", ok0.source)
-            assertEquals("cfg0", ok0.config?.announcement)
+            assertNull(ok0.config?.announcement)
             assertEquals(1, (ok0.rawApps as kotlinx.serialization.json.JsonArray).size)
             assertTrue(ok0.mirror!!.containsKey("owner/demo"))
             assertEquals(0, trapHits)
 
-            // 2. Host0 mirror HTTP 500 -> fails over cleanly to Host1 (all 3 from Host1)
+            // 2. Host0 mirror HTTP 500 -> the mirror alone advances to Host1; apps stay on Host0.
+            // (Upstream mirror.json 404s on every host today; that must not fail the catalog.)
             h0MirrorMode = "500"; hits.clear()
             val fbMirror500 = load()!!
-            assertEquals("Host1", fbMirror500.source)
-            assertEquals("cfg1", fbMirror500.config?.announcement)
-            assertTrue("/h1/apps.json" in hits && "/h1/mirror.json" in hits)
+            assertEquals("Host0", fbMirror500.source)
+            assertTrue(fbMirror500.mirror!!.containsKey("owner/demo"))
+            assertTrue("/h1/mirror.json" in hits && "/h1/apps.json" !in hits)
             assertEquals(0, trapHits)
 
-            // 3. Host0 mirror invalid JSON / non-object / timeout -> fails over cleanly to Host1
+            // 3. Host0 mirror invalid JSON / non-object / timeout -> mirror advances, catalog still loads
             for (mode in listOf("badjson", "arr", "slow")) {
                 h0MirrorMode = mode
                 val fb = load()!!
-                assertEquals("mode=$mode", "Host1", fb.source)
-                assertEquals("cfg1", fb.config?.announcement)
+                assertEquals("mode=$mode", "Host0", fb.source)
                 assertTrue(fb.mirror!!.containsKey("owner/demo"))
             }
 
-            // 4. Host0 apps invalid JSON / object / 404 -> fails over to Host1
+            // 4. Host0 apps invalid JSON / object / 404 -> apps advance to Host1 on their own
             h0MirrorMode = "ok"
             for (mode in listOf("404", "badjson", "obj")) {
                 h0AppsMode = mode
                 val fb = load()!!
                 assertEquals("appsMode=$mode", "Host1", fb.source)
-                assertEquals("cfg1", fb.config?.announcement)
+                assertEquals(1, (fb.rawApps as kotlinx.serialization.json.JsonArray).size)
             }
 
-            // 5. Host0 config error -> fails over to Host1
+            // 5. Host0 config error -> config advances alone; apps still come from Host0
             h0AppsMode = "ok"; h0ConfigMode = "badjson"
-            assertEquals("Host1", load()!!.source)
+            assertEquals("Host0", load()!!.source)
             assertEquals(0, trapHits)
 
-            // 6. All hosts broken -> null (loadCatalog falls back to embedded local_apps.json)
+            // 6. Every apps host broken -> null (loadCatalog falls back to the built-in snapshot),
+            // even though config/mirror could still answer.
+            h0AppsMode = "404"
             val allDead = Repository.loadCatalogFromHosts(
                 listOf("http://127.0.0.1:$port/h0/config.json"),
                 listOf("http://127.0.0.1:$port/h0/apps.json"),
