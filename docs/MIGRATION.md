@@ -1,4 +1,4 @@
-# Migration: Orion Store → MJ Store
+# MJ Store — origin and identity record
 
 MJ Store is a fork of [Orion Store](https://github.com/RookieEnough/Orion-Store)
 by RookieEnough, redistributed under the GNU General Public License v3.0. This

@@ -68,14 +68,14 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                     Box(
                         Modifier.size(40.dp).shadow(8.dp, CircleShape).clip(CircleShape)
                             .background(c.glass).border(0.5.dp, c.glassBorder, CircleShape)
-                            .clickable { onBack() },
+                            .pressScale(onBack),
                         contentAlignment = Alignment.Center,
                     ) { Icon(MjIcons.ChevronBack, "Back", tint = c.ink, modifier = Modifier.size(22.dp)) }
                     Spacer(Modifier.weight(1f))
                     Box(
                         Modifier.size(40.dp).shadow(8.dp, CircleShape).clip(CircleShape)
                             .background(c.glass).border(0.5.dp, c.glassBorder, CircleShape)
-                            .clickable { vm.toggleFavorite(app.id) },
+                            .pressScale { vm.toggleFavorite(app.id) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(if (favorite) MjIcons.HeartFilled else MjIcons.Heart, "Favorite",

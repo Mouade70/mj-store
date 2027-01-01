@@ -1,6 +1,7 @@
 package mj.store.ui
 
 import android.content.Intent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +32,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +44,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -49,59 +55,128 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.orion.store.data.AppItem
 import com.orion.store.data.Defaults
+import com.orion.store.data.Platform
 import com.orion.store.ui.MainViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.absoluteValue
 
 // ---------------------------------------------------------------- Today
 
 @Composable
 fun TodayScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
-    CatalogState(vm) { apps ->
+    CatalogStateAll(vm) { all ->
         val c = LocalMj.current
+        val apps = remember(all) { all.filter { it.platform.equals(Platform.ANDROID, true) } }
         val featured = remember(apps) {
-            apps.filter { it.screenshots.isNotEmpty() }
-                .sortedByDescending { (it.stars ?: 0).toLong() + (it.downloadCount ?: 0) / 100 }
-                .take(8).ifEmpty { apps.take(8) }
+            apps.sortedByDescending { (it.stars ?: 0).toLong() + (it.downloadCount ?: 0) / 100 }
+                .take(6)
         }
-        val trending = remember(apps) {
-            apps.sortedByDescending { it.downloadCount ?: 0L }.take(10)
+        val trending = remember(apps) { apps.sortedByDescending { it.downloadCount ?: 0L }.take(10) }
+        val fresh = remember(apps) { apps.takeLast(30).reversed().take(12) }
+        val sections = remember(all) {
+            MjSections.home.map { it to MjSections.appsIn(it, all).take(12) }
+                .filter { it.second.isNotEmpty() }
         }
-        val fresh = remember(apps) { apps.takeLast(30).reversed().take(10) }
-        val date = remember {
-            SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())
+        val date = remember { SimpleDateFormat("EEEE · d MMM", Locale.getDefault()).format(Date()) }
+        val listState = rememberLazyListState()
+        val collapse by remember {
+            derivedStateOf {
+                if (listState.firstVisibleItemIndex > 0) 1f
+                else (listState.firstVisibleItemScrollOffset / 140f).coerceIn(0f, 1f)
+            }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
-            item { LargeTitle("Today", kicker = date) }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = Mj.Margin, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(listOf(MjFeatured.music) + featured, key = { it.id }) { app -> HeroCard(vm, app, onOpen) }
+        LazyColumn(
+            Modifier.fillMaxSize(), state = listState,
+            contentPadding = PaddingValues(bottom = MjBottomPadding),
+        ) {
+            item(key = "title") { LargeTitle("Today", kicker = date, collapse = collapse) }
+            item(key = "hero") {
+                HeroPager(vm, listOf(MjFeatured.music) + featured, onOpen)
+            }
+            item(key = "from-mj-h") { SectionHeader("From MJ", "Made by Mouade") }
+            items(MjFeatured.all, key = { "mj-${it.id}" }) { app ->
+                Box(Modifier.animateItem()) { ChartRow(vm, null, app, onOpen) }
+            }
+            item(key = "trending-h") { SectionHeader("Trending Now", "Most downloaded in the catalog") }
+            itemsIndexed(trending, key = { _, a -> "t-${a.id}" }) { i, app ->
+                Box(Modifier.animateItem()) {
+                    Column {
+                        ChartRow(vm, i + 1, app, onOpen)
+                        if (i < trending.lastIndex) HairlineDivider()
+                    }
                 }
             }
-            item { SectionHeader("From MJ", "Made by Mouade") }
-            items(MjFeatured.all, key = { "mj-${it.id}" }) { app -> ChartRow(vm, null, app, onOpen) }
-            item { SectionHeader("Trending Now", "Most downloaded in the catalog") }
-            itemsIndexed(trending, key = { _, a -> "t-${a.id}" }) { i, app ->
-                ChartRow(vm, i + 1, app, onOpen)
-                if (i < trending.lastIndex) HairlineDivider()
+            // Every organized division, real catalog apps only, empty ones hidden.
+            sections.forEach { (section, sectionApps) ->
+                item(key = "sec-${section.id}") {
+                    SectionHeader(section.title, "${section.subtitle} · ${sectionApps.size}+ apps")
+                }
+                item(key = "secrow-${section.id}") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = Mj.Margin),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(sectionApps, key = { "${section.id}-${it.id}" }) { app ->
+                            SmallCard(vm, app, section.accent, onOpen)
+                        }
+                    }
+                }
             }
-            item { SectionHeader("Fresh Finds", "Recently added to the catalog") }
-            item {
+            item(key = "fresh-h") { SectionHeader("Fresh Finds", "Recently added to the catalog") }
+            item(key = "fresh") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = Mj.Margin),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(fresh, key = { "f-${it.id}" }) { app -> SmallCard(vm, app, onOpen) }
+                    items(fresh, key = { "f-${it.id}" }) { app -> SmallCard(vm, app, MjSections.accentFor(app), onOpen) }
                 }
             }
-            item {
-                Column(Modifier.padding(horizontal = Mj.Margin).padding(top = 30.dp)) {
-                    Text("${apps.size} apps in the catalog", color = c.secondary, fontSize = 13.sp)
-                }
+            item(key = "count") {
+                Text(
+                    "${apps.size} Android apps · ${all.count { it.platform.equals(Platform.TV, true) }} TV apps",
+                    color = c.secondary, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = Mj.Margin).padding(top = 30.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroPager(vm: MainViewModel, hero: List<AppItem>, onOpen: (AppItem) -> Unit) {
+    val pager = rememberPagerState(pageCount = { hero.size })
+    Column {
+        HorizontalPager(
+            state = pager,
+            contentPadding = PaddingValues(horizontal = Mj.Margin),
+            pageSpacing = 16.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val offset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue
+            Box(
+                Modifier.graphicsLayer {
+                    val scale = 1f - 0.045f * offset.coerceIn(0f, 1f)
+                    scaleX = scale; scaleY = scale
+                    alpha = 1f - 0.35f * offset.coerceIn(0f, 1f)
+                },
+            ) { HeroCard(vm, hero[page], onOpen) }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 14.dp),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            hero.indices.forEach { i ->
+                val selected = pager.currentPage == i
+                val dot by animateColorAsState(
+                    if (selected) Mj.Red else LocalMj.current.tertiary, label = "dot",
+                )
+                Box(
+                    Modifier.padding(horizontal = 3.dp)
+                        .size(width = if (selected) 18.dp else 7.dp, height = 7.dp)
+                        .clip(CircleShape).background(dot),
+                )
             }
         }
     }
@@ -110,32 +185,53 @@ fun TodayScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
 @Composable
 private fun HeroCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit) {
     val c = LocalMj.current
-    val shot = app.screenshots.firstOrNull()
+    val accent = MjSections.accentFor(app)
+    val isMj = app.id == MjFeatured.music.id
+    val shot = if (isMj) app.screenshots.firstOrNull() else null
     Column(
-        Modifier.width(300.dp)
-            .shadow(14.dp, RoundedCornerShape(Mj.CardRadius), ambientColor = Color.Black.copy(alpha = .14f))
+        Modifier.fillMaxWidth()
+            .shadow(16.dp, RoundedCornerShape(Mj.CardRadius), ambientColor = Color.Black.copy(alpha = .16f))
             .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
-            .clickable { onOpen(app) },
+            .pressScale { onOpen(app) },
     ) {
-        Box(Modifier.fillMaxWidth().height(300.dp).background(c.cardAlt)) {
+        Box(Modifier.fillMaxWidth().height(300.dp)) {
             if (shot != null) {
                 AsyncImage(shot, app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AppArtwork(app, 120.dp, 28.dp) }
-            }
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = .55f)),
-                        startY = 320f,
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = .62f)), startY = 340f,
+                        )
                     )
                 )
-            )
-            Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
-                Text(app.category.uppercase(), color = Color.White.copy(alpha = .8f),
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(app.name, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 30.sp)
+            } else {
+                // Editorial artwork hero: no ugly cropped login screenshots.
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.linearGradient(
+                            listOf(accent, accent.copy(alpha = .55f), Color(0xFF101013)),
+                        )
+                    )
+                )
+                Box(Modifier.align(Alignment.Center)) { AppArtwork(app, 118.dp, 28.dp) }
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = .55f)), startY = 380f,
+                        )
+                    )
+                )
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
+                Text(
+                    if (isMj) "FROM MJ" else app.category.uppercase(),
+                    color = Color.White.copy(alpha = .85f),
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                )
+                Text(
+                    app.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 32.sp,
+                )
             }
         }
         Row(
@@ -147,8 +243,10 @@ private fun HeroCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit)
             Column(Modifier.weight(1f)) {
                 Text(app.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(app.description.ifBlank { app.category }, color = c.secondary, fontSize = 13.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    app.description.ifBlank { app.category }, color = c.secondary, fontSize = 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
             GetPill(vm, app, compact = true)
         }
@@ -156,14 +254,22 @@ private fun HeroCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit)
 }
 
 @Composable
-private fun SmallCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit) {
+private fun SmallCard(vm: MainViewModel, app: AppItem, accent: Color, onOpen: (AppItem) -> Unit) {
     val c = LocalMj.current
     Column(
-        Modifier.width(150.dp).clip(RoundedCornerShape(20.dp)).background(c.card)
+        Modifier.width(152.dp)
+            .shadow(8.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = .10f))
+            .clip(RoundedCornerShape(20.dp)).background(c.card)
             .border(0.5.dp, c.hairline, RoundedCornerShape(20.dp))
-            .clickable { onOpen(app) }.padding(14.dp),
+            .pressScale { onOpen(app) }.padding(14.dp),
     ) {
-        AppArtwork(app, 62.dp, 16.dp)
+        Box {
+            AppArtwork(app, 62.dp, 16.dp)
+            Box(
+                Modifier.align(Alignment.BottomEnd).size(10.dp).clip(CircleShape)
+                    .background(accent).border(1.5.dp, c.card, CircleShape),
+            )
+        }
         Spacer(Modifier.height(10.dp))
         Text(app.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -173,71 +279,155 @@ private fun SmallCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit
     }
 }
 
-// ---------------------------------------------------------------- Apps / Games
+// ---------------------------------------------------------------- Apps / Games / TV
 
 @Composable
 fun AppsScreen(vm: MainViewModel, gamesOnly: Boolean, onOpen: (AppItem) -> Unit) {
     CatalogState(vm) { all ->
-        val c = LocalMj.current
-        val pool = remember(all, gamesOnly) {
-            if (!gamesOnly) all else all.filter {
-                it.category.contains("game", true) || it.tags.any { t -> t.contains("game", true) }
-            }.ifEmpty { all }
+        BrowseScreen(
+            vm = vm,
+            title = if (gamesOnly) "Games" else "Apps",
+            pool = if (gamesOnly) MjSections.appsIn(MjSections.Games, all) else all,
+            sections = if (gamesOnly) emptyList() else MjSections.browse,
+            onOpen = onOpen,
+        )
+    }
+}
+
+@Composable
+fun TvScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
+    CatalogStateAll(vm) { all ->
+        BrowseScreen(
+            vm = vm,
+            title = "TV",
+            pool = MjSections.appsIn(MjSections.Tv, all),
+            sections = listOf(MjSections.Movies, MjSections.Music, MjSections.Anime, MjSections.Customization),
+            onOpen = onOpen,
+        )
+    }
+}
+
+@Composable
+private fun BrowseScreen(
+    vm: MainViewModel,
+    title: String,
+    pool: List<AppItem>,
+    sections: List<MjSection>,
+    onOpen: (AppItem) -> Unit,
+) {
+    val c = LocalMj.current
+    var section by remember(title) { mutableStateOf<MjSection?>(null) }
+    val available = remember(pool, sections) {
+        sections.map { it to MjSections.appsIn(it, pool) }.filter { it.second.isNotEmpty() }
+    }
+    val shown = remember(pool, section) {
+        val base = if (section == null) pool else MjSections.appsIn(section!!, pool)
+        base.sortedByDescending { (it.downloadCount ?: 0L) + (it.stars ?: 0) * 100L }
+    }
+    val listState = rememberLazyListState()
+    val collapse by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 140f).coerceIn(0f, 1f)
         }
-        val categories = remember(pool) {
-            pool.groupingBy { it.category }.eachCount().entries
-                .sortedByDescending { it.value }.map { it.key }.take(14)
-        }
-        var category by remember(gamesOnly) { mutableStateOf<String?>(null) }
-        val shown = remember(pool, category) {
-            val base = if (category == null) pool else pool.filter { it.category == category }
-            base.sortedByDescending { (it.downloadCount ?: 0L) + (it.stars ?: 0) * 100L }
-        }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
-            item { LargeTitle(if (gamesOnly) "Games" else "Apps") }
-            item {
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(), state = listState,
+        contentPadding = PaddingValues(bottom = MjBottomPadding),
+    ) {
+        item(key = "title") { LargeTitle(title, kicker = "${pool.size} apps", collapse = collapse) }
+        if (available.isNotEmpty()) {
+            item(key = "chips") {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState())
-                        .padding(horizontal = Mj.Margin, vertical = 8.dp),
+                        .padding(horizontal = Mj.Margin, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CategoryChip("All", category == null) { category = null }
-                    categories.forEach { cat ->
-                        CategoryChip(cat, category == cat) { category = cat }
+                    CategoryChip("All", section == null) { section = null }
+                    available.forEach { (sec, secApps) ->
+                        CategoryChip("${sec.title} · ${secApps.size}", section == sec) { section = sec }
                     }
                 }
             }
-            item {
-                SectionHeader(
-                    if (category == null) "Top Charts" else category!!,
-                    "${shown.size} apps",
-                )
-            }
-            itemsIndexed(shown.take(100), key = { _, a -> a.id }) { i, app ->
-                ChartRow(vm, i + 1, app, onOpen)
-                if (i < minOf(shown.size, 100) - 1) HairlineDivider()
-            }
-            if (shown.isEmpty()) {
-                item {
-                    Text("Nothing in this category yet.", color = c.secondary, fontSize = 15.sp,
-                        modifier = Modifier.padding(horizontal = Mj.Margin, vertical = 20.dp))
+            if (section == null) {
+                item(key = "divisions-h") { SectionHeader("Divisions", "Every category, organized") }
+                items(available, key = { "div-${it.first.id}" }) { (sec, secApps) ->
+                    Box(Modifier.animateItem()) {
+                        DivisionRow(sec, secApps.size) { section = sec }
+                    }
                 }
+            }
+        }
+        item(key = "charts-h") {
+            SectionHeader(
+                if (section == null) "Top Charts" else section!!.title,
+                "${shown.size} apps",
+            )
+        }
+        itemsIndexed(shown.take(100), key = { _, a -> a.id }) { i, app ->
+            Box(Modifier.animateItem()) {
+                Column {
+                    ChartRow(vm, i + 1, app, onOpen)
+                    if (i < minOf(shown.size, 100) - 1) HairlineDivider()
+                }
+            }
+        }
+        if (shown.isEmpty()) {
+            item(key = "empty") {
+                Text("Nothing here yet.", color = c.secondary, fontSize = 15.sp,
+                    modifier = Modifier.padding(horizontal = Mj.Margin, vertical = 20.dp))
             }
         }
     }
 }
 
 @Composable
+private fun DivisionRow(section: MjSection, count: Int, onClick: () -> Unit) {
+    val c = LocalMj.current
+    val icon = when (section.id) {
+        "movies" -> MjIcons.Film
+        "music" -> MjIcons.Music
+        "developer" -> MjIcons.Code
+        "customization" -> MjIcons.Wand
+        "tv" -> MjIcons.Tv
+        "games" -> MjIcons.Games
+        else -> MjIcons.Apps
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Mj.Margin, vertical = 5.dp)
+            .clip(RoundedCornerShape(18.dp)).background(c.card)
+            .border(0.5.dp, c.hairline, RoundedCornerShape(18.dp))
+            .pressScale(onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(section.accent),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(section.title, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(section.subtitle, color = c.secondary, fontSize = 13.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("$count", color = c.secondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(6.dp))
+        Icon(MjIcons.ChevronNext, null, tint = c.tertiary, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
 private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = LocalMj.current
+    val bg by animateColorAsState(if (selected) c.pillBg else c.chipBg, label = "chip")
     Box(
-        Modifier.clip(CircleShape)
-            .background(if (selected) c.pillBg else c.chipBg)
-            .clickable { onClick() }
+        Modifier.clip(CircleShape).background(bg)
+            .pressScale(onClick)
             .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
         Text(label, color = if (selected) (if (c.dark) Color.Black else Color.White) else c.ink,
-            fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -259,7 +449,7 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
         val trending = remember(apps) {
             apps.sortedByDescending { it.stars ?: 0 }.take(8)
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = MjBottomPadding)) {
             item { LargeTitle("Search") }
             item {
                 Row(
@@ -293,7 +483,7 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                 item { SectionHeader("Trending Searches") }
                 items(trending, key = { "s-${it.id}" }) { app ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { query = app.name }
+                        Modifier.fillMaxWidth().pressScale { query = app.name }
                             .padding(horizontal = Mj.Margin, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -337,7 +527,7 @@ fun LibraryScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
     val downloading = remember(vm.d.apps, vm.d.activeDownloads) {
         vm.d.apps.filter { it.id in vm.d.activeDownloads }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = MjBottomPadding)) {
         item {
             LargeTitle("Library", trailing = {
                 Box(
@@ -428,7 +618,7 @@ private fun themeLabel(theme: String) = when (theme) {
 private fun SettingsRow(title: String, subtitle: String?, onClick: () -> Unit) {
     val c = LocalMj.current
     Row(
-        Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 18.dp, vertical = 15.dp),
+        Modifier.fillMaxWidth().pressScale(onClick).padding(horizontal = 18.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

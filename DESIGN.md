@@ -1,3 +1,42 @@
+# MJ Store Design — v2.1.0 polish
+
+Mouade's phone verdict on v2.0.0 (2027-01-01): boring, unorganized,
+inconsistent, no animation, not smooth. v2.1.0 answers each point:
+
+## Motion (spring-first, interruptible, 60fps-minded)
+- Tab transitions: directional slide + scale + fade (spring 380/0.95).
+- Detail open/close: slide + scale 0.96 + fade, spring 300/0.92.
+- Hero: HorizontalPager with page scale/alpha falloff + animated dots.
+- Cards/rows/chips/tab items: press-scale spring (0.965, 520/0.78).
+- Lists: staggered entrances via LazyColumn animateItem.
+- Large titles collapse 34sp -> 25sp as you scroll.
+- GET pill morphs size (animateContentSize) and fills with live progress.
+- Glass tab bar: animated selected pill + icon scale; content bottom
+  padding 132dp so it never overlaps sections (v2.0.0 bug).
+
+## Organized divisions (real catalog mapping, counts 2027-01-01)
+Today: hero, From MJ, Trending, then Movies & Video (141), Music & Audio
+(233), Developer Tools (56), Customize Your Phone (111), TV Apps (51),
+Games (54), Anime (48), Privacy & Security (94), Social (85), Reading (80),
+Productivity (217), Education (46), Health & Fitness (45), Browsers (35),
+Media (280), Utilities (763), Fresh Finds. Apps shows division rows with
+counts + chips + Top Charts; TV is its own tab. Empty sections hide.
+Mapping lives in MjSections.kt; Movies = Media film/video subset.
+
+## Fixes from screenshots
+- Duplicate "Music / Music": rating line no longer repeats the category.
+- Date truncated: shorter kicker (EEEE · d MMM), single line, no wrap.
+- Ugly cropped hero screenshots: editorial artwork hero (accent gradient +
+  large artwork); only MJ Music uses its real screenshot.
+- Dark/boring: light is primary; dark keeps the same tokens, polished.
+
+## Icon v2.1
+Original geometric mark inspired by App Store geometry: blue gradient
+squircle, white bag from geometric strokes, A/MJ monogram, red handle arc
+and crossbar. tools/generate-mj-icon.py regenerates every density,
+adaptive foreground/background, monochrome, splash and assets.
+
+---
 # MJ Store Design v2.0.0 — UI rebuilt from zero
 
 Mouade, 2027-01-01: delete everything Orion made and its UI, keep only the

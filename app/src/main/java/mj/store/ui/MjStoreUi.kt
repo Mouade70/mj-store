@@ -4,6 +4,14 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -91,8 +99,25 @@ enum class MjTab(val label: String, val icon: ImageVector) {
     TODAY("Today", MjIcons.Today),
     APPS("Apps", MjIcons.Apps),
     GAMES("Games", MjIcons.Games),
+    TV("TV", MjIcons.Tv),
     SEARCH("Search", MjIcons.Search),
     LIBRARY("Library", MjIcons.Library),
+}
+
+/** Content bottom padding so the floating glass bar never overlaps content. */
+val MjBottomPadding = 132.dp
+
+/** Card/row press feedback: quick spring scale down, settle back on release. */
+@Composable
+fun Modifier.pressScale(onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) 0.965f else 1f,
+        spring(stiffness = 520f, dampingRatio = 0.78f), label = "press",
+    )
+    return this.graphicsLayer { scaleX = scale; scaleY = scale }
+        .clickable(interactionSource = interaction, indication = null) { onClick() }
 }
 
 @Composable
@@ -112,9 +137,14 @@ fun MjRoot(vm: MainViewModel) {
                 targetState = detail,
                 transitionSpec = {
                     if (targetState != null)
-                        (slideInHorizontally(spring(stiffness = 320f)) { it / 3 } + fadeIn()) togetherWith fadeOut()
+                        (slideInHorizontally(spring(stiffness = 300f, dampingRatio = 0.92f)) { it / 4 } +
+                            scaleIn(spring(stiffness = 300f, dampingRatio = 0.92f), initialScale = 0.96f) +
+                            fadeIn(tween(180))) togetherWith
+                            (scaleOut(tween(220), targetScale = 0.97f) + fadeOut(tween(180)))
                     else
-                        fadeIn() togetherWith (slideOutHorizontally(spring(stiffness = 320f)) { it / 3 } + fadeOut())
+                        (scaleIn(tween(240), initialScale = 0.97f) + fadeIn(tween(200))) togetherWith
+                            (slideOutHorizontally(spring(stiffness = 300f, dampingRatio = 0.92f)) { it / 4 } +
+                                scaleOut(tween(220), targetScale = 0.96f) + fadeOut(tween(160)))
                 },
                 label = "detail",
             ) { app ->
@@ -124,11 +154,17 @@ fun MjRoot(vm: MainViewModel) {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f)) {
                             AnimatedContent(targetState = tab, label = "tab",
-                                transitionSpec = { fadeIn() togetherWith fadeOut() }) { t ->
+                                transitionSpec = {
+                                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                                    (slideInHorizontally(spring(stiffness = 380f, dampingRatio = 0.95f)) { dir * it / 10 } +
+                                        scaleIn(tween(240), initialScale = 0.985f) + fadeIn(tween(200))) togetherWith
+                                        (slideOutHorizontally(tween(200)) { -dir * it / 14 } + fadeOut(tween(160)))
+                                }) { t ->
                                 when (t) {
                                     MjTab.TODAY -> TodayScreen(vm) { detail = it }
                                     MjTab.APPS -> AppsScreen(vm, gamesOnly = false) { detail = it }
                                     MjTab.GAMES -> AppsScreen(vm, gamesOnly = true) { detail = it }
+                                    MjTab.TV -> TvScreen(vm) { detail = it }
                                     MjTab.SEARCH -> SearchScreen(vm) { detail = it }
                                     MjTab.LIBRARY -> LibraryScreen(vm) { detail = it }
                                 }
@@ -168,15 +204,17 @@ private fun GlassTabBar(tab: MjTab, updateCount: Int, onTab: (MjTab) -> Unit) {
                 val selected = t == tab
                 val bg by animateColorAsState(if (selected) c.pillBg else Color.Transparent, label = "pill")
                 val fg = if (selected) (if (c.dark) Color.Black else Color.White) else c.secondary
+                val tabScale by animateFloatAsState(if (selected) 1.08f else 1f,
+                    spring(stiffness = 420f, dampingRatio = 0.72f), label = "tabScale")
                 Box(
                     Modifier.clip(RoundedCornerShape(26.dp)).background(bg)
-                        .clickable { onTab(t) }
-                        .padding(horizontal = 13.dp, vertical = 8.dp),
+                        .pressScale { onTab(t) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box {
-                            Icon(t.icon, t.label, tint = fg, modifier = Modifier.size(24.dp))
+                            Icon(t.icon, t.label, tint = fg, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = tabScale; scaleY = tabScale })
                             if (t == MjTab.LIBRARY && updateCount > 0) {
                                 Box(
                                     Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp)
@@ -230,10 +268,12 @@ fun GetPill(vm: MainViewModel, app: AppItem, compact: Boolean = false) {
         installed -> "OPEN"
         else -> "GET"
     }
+    val animatedProgress by animateFloatAsState(progress ?: 0f, tween(280), label = "dl")
     Box(
         Modifier.clip(CircleShape)
             .background(if (hasUpdate || downloading) Mj.Red else c.getBg)
-            .clickable {
+            .animateContentSize(spring(stiffness = 420f, dampingRatio = 0.85f))
+            .pressScale {
                 when {
                     downloading -> vm.cancelDownload(app.id)
                     installed && !hasUpdate -> {
@@ -247,6 +287,14 @@ fun GetPill(vm: MainViewModel, app: AppItem, compact: Boolean = false) {
             .padding(horizontal = if (compact) 16.dp else 22.dp, vertical = if (compact) 6.dp else 8.dp),
         contentAlignment = Alignment.Center,
     ) {
+        if (downloading) {
+            Box(
+                Modifier.matchParentSize().graphicsLayer {
+                    scaleX = animatedProgress.coerceIn(0f, 1f)
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                }.background(Color.White.copy(alpha = 0.28f)),
+            )
+        }
         Text(label, color = if (hasUpdate || downloading) Color.White else c.getInk,
             fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
     }
@@ -257,10 +305,7 @@ fun RatingLine(app: AppItem, showCount: Boolean = true) {
     val c = LocalMj.current
     val stars = app.stars
     val downloads = app.downloadCount
-    if (stars == null && downloads == null) {
-        Text(app.category, color = c.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        return
-    }
+    if (stars == null && downloads == null) return // category already shown above; never duplicate it
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         if (stars != null) {
             Icon(MjIcons.Star, null, tint = c.tertiary, modifier = Modifier.size(12.dp))
@@ -290,7 +335,7 @@ fun SectionHeader(title: String, subtitle: String? = null) {
 }
 
 @Composable
-fun LargeTitle(title: String, kicker: String? = null, trailing: @Composable (() -> Unit)? = null) {
+fun LargeTitle(title: String, kicker: String? = null, collapse: Float = 0f, trailing: @Composable (() -> Unit)? = null) {
     val c = LocalMj.current
     Row(
         Modifier.fillMaxWidth().statusBarsPadding()
@@ -298,8 +343,8 @@ fun LargeTitle(title: String, kicker: String? = null, trailing: @Composable (() 
         verticalAlignment = Alignment.Bottom,
     ) {
         Column(Modifier.weight(1f)) {
-            if (kicker != null) Text(kicker.uppercase(), color = c.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(title, color = c.ink, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+            if (kicker != null) Text(kicker.uppercase(), color = c.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            Text(title, color = c.ink, fontSize = (34f - 9f * collapse.coerceIn(0f, 1f)).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1)
         }
         trailing?.invoke()
     }
@@ -309,7 +354,7 @@ fun LargeTitle(title: String, kicker: String? = null, trailing: @Composable (() 
 fun ChartRow(vm: MainViewModel, rank: Int?, app: AppItem, onOpen: (AppItem) -> Unit) {
     val c = LocalMj.current
     Row(
-        Modifier.fillMaxWidth().clickable { onOpen(app) }
+        Modifier.fillMaxWidth().pressScale { onOpen(app) }
             .padding(horizontal = Mj.Margin, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -337,10 +382,22 @@ fun HairlineDivider(startIndent: androidx.compose.ui.unit.Dp = 110.dp) {
 }
 
 @Composable
-fun CatalogState(vm: MainViewModel, content: @Composable (List<AppItem>) -> Unit) {
+fun CatalogState(vm: MainViewModel, content: @Composable (List<AppItem>) -> Unit) =
+    CatalogStatePlatform(vm, Platform.ANDROID, content)
+
+/** Every platform (Android + TV) for the Today divisions and the TV tab. */
+@Composable
+fun CatalogStateAll(vm: MainViewModel, content: @Composable (List<AppItem>) -> Unit) =
+    CatalogStatePlatform(vm, null, content)
+
+@Composable
+private fun CatalogStatePlatform(
+    vm: MainViewModel, platform: String?, content: @Composable (List<AppItem>) -> Unit,
+) {
     val c = LocalMj.current
-    val apps = remember(vm.d.apps) {
-        vm.d.apps.filter { it.platform == Platform.ANDROID }
+    val apps = remember(vm.d.apps, platform) {
+        if (platform == null) vm.d.apps
+        else vm.d.apps.filter { it.platform.equals(platform, ignoreCase = true) }
     }
     when {
         apps.isNotEmpty() -> content(apps)

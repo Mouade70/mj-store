@@ -1,3 +1,19 @@
+## 2.1.0
+
+- Organized divisions: Movies & Video, Music & Audio, Developer Tools,
+  Customize Your Phone, TV (own tab), Games, Anime, Privacy, Social,
+  Reading, Productivity, Education, Health, Browsers, Media, Utilities —
+  mapped to real catalog categories with counts, empty sections hidden
+- Smooth spring motion: directional tab transitions, detail scale/slide,
+  hero pager with dots, card press feedback, staggered list entrances,
+  collapsing large titles, GET progress morph
+- Glass tab bar no longer overlaps content; duplicate category line,
+  truncated date and cropped hero screenshots fixed
+- New geometric icon inspired by App Store geometry (MJ bag + A/MJ
+  monogram, blue gradient, red handle), all densities/splash/assets
+- README/docs reorganized around MJ identity
+
+
 ## 2.0.0
 - UI rebuilt from zero in `mj.store.ui`: Today editorial, Apps, Games, Search, Library, app detail
 - All Orion UI screens deleted (28 files), plus CacheCleaner overlay and Orion AI; only catalog/download/install/update engine kept

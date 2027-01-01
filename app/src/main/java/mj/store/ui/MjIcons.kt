@@ -56,6 +56,36 @@ object MjIcons {
         moveTo(9f, 4f); lineTo(9f, 20f)
         moveTo(13f, 8f); lineTo(16.5f, 8f); moveTo(13f, 12f); lineTo(16.5f, 12f)
     }
+    val Tv = icon("tv") {
+        moveTo(3.5f, 6.5f); lineTo(20.5f, 6.5f); lineTo(20.5f, 17f); lineTo(3.5f, 17f); close()
+        moveTo(9f, 20.5f); lineTo(15f, 20.5f); moveTo(12f, 17f); lineTo(12f, 20.5f)
+        moveTo(10.2f, 9.8f); lineTo(15f, 11.75f); lineTo(10.2f, 13.7f); close()
+    }
+    val Film = icon("film") {
+        moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(4f, 19f); close()
+        moveTo(8f, 5f); lineTo(8f, 19f); moveTo(16f, 5f); lineTo(16f, 19f)
+        moveTo(4f, 9.5f); lineTo(8f, 9.5f); moveTo(4f, 14.5f); lineTo(8f, 14.5f)
+        moveTo(16f, 9.5f); lineTo(20f, 9.5f); moveTo(16f, 14.5f); lineTo(20f, 14.5f)
+    }
+    val Music = icon("music") {
+        moveTo(9f, 18.5f); lineTo(9f, 6f); lineTo(19f, 4f); lineTo(19f, 16.5f)
+        moveTo(9f, 9f); lineTo(19f, 7f)
+        moveTo(6.2f, 18.5f)
+        curveTo(6.2f, 17.1f, 7.5f, 16f, 9f, 16f)
+        curveTo(10.5f, 16f, 11.8f, 17.1f, 11.8f, 18.5f)
+        curveTo(11.8f, 19.9f, 10.5f, 21f, 9f, 21f)
+        curveTo(7.5f, 21f, 6.2f, 19.9f, 6.2f, 18.5f); close()
+    }
+    val Code = icon("code") {
+        moveTo(8.5f, 7f); lineTo(4f, 12f); lineTo(8.5f, 17f)
+        moveTo(15.5f, 7f); lineTo(20f, 12f); lineTo(15.5f, 17f)
+        moveTo(13.5f, 4.5f); lineTo(10.5f, 19.5f)
+    }
+    val Wand = icon("wand") {
+        moveTo(5f, 19f); lineTo(15.5f, 8.5f)
+        moveTo(17.5f, 3.5f); lineTo(17.5f, 6.5f); moveTo(16f, 5f); lineTo(19f, 5f)
+        moveTo(20.5f, 9f); lineTo(20.5f, 11.5f); moveTo(19.25f, 10.25f); lineTo(21.75f, 10.25f)
+    }
     val ChevronBack = icon("back") { moveTo(14.5f, 5f); lineTo(8f, 12f); lineTo(14.5f, 19f) }
     val ChevronNext = icon("next") { moveTo(9.5f, 5f); lineTo(16f, 12f); lineTo(9.5f, 19f) }
     val Star = icon("star", filled = true) {

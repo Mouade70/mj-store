@@ -1,10 +1,8 @@
 # MJ Store architecture
 
-MJ Store is a fork of [Orion Store](https://github.com/RookieEnough/Orion-Store)
-by RookieEnough, redistributed under GPL-3.0. The architecture described here
-is Orion Store's native Android architecture, inherited as-is; MJ Store's
-fork-level changes are documented in [MIGRATION.md](MIGRATION.md). Upstream's
-own architecture notes are kept at [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
+MJ Store: native Kotlin/Jetpack Compose. The interface (`mj.store.ui`),
+sections, motion and icon are MJ work; the catalog/download/install/update
+engine is GPL-3.0 derived (see README Attribution).
 
 ## Overview
 
@@ -18,8 +16,8 @@ own architecture notes are kept at [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
   [Orion-Data](https://github.com/RookieEnough/Orion-Data), and app binaries
   are downloaded from each app's upstream release source (GitHub, GitLab or
   Codeberg).
-- **Identity**: application ID `app.mjstore.android`, version `1.0.0`
-  (versionCode 1) for the first MJ Store release. The internal Kotlin package
+- **Identity**: application ID `app.mjstore.android`, version `2.1.0`
+  (versionCode 4). The internal Kotlin package
   remains `com.orion.store` from upstream — renaming it would be a huge,
   purely cosmetic diff against upstream and would make future upstream merges
   harder, so it is deliberately kept.
