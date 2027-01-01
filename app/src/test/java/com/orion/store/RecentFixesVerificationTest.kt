@@ -323,7 +323,7 @@ class RecentFixesVerificationTest {
         }
         pump(600)
         // AI star hides while coach is active so it cannot overlap the coach card (#419).
-        assertEquals(0, rule.onAllNodesWithContentDescription("Orion AI").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithContentDescription("MJ AI").fetchSemanticsNodes().size)
         // Tapping Got it dismisses the coach cleanly and marks it seen.
         rule.onNodeWithText("Got it").assertExists().performClick()
         pump(300)
@@ -343,7 +343,7 @@ class RecentFixesVerificationTest {
         assertEquals(1, vm.activeDock)
         assertEquals(false, vm.dockCoach)
         // AI star returns once the coach closes.
-        assertEquals(1, rule.onAllNodesWithContentDescription("Orion AI").fetchSemanticsNodes().size)
+        assertEquals(1, rule.onAllNodesWithContentDescription("MJ AI").fetchSemanticsNodes().size)
 
         // Swiping down directly on the pill dock returns to dock 0 before pointer-up too.
         rule.onNodeWithText("Orbit").performTouchInput {
@@ -448,7 +448,7 @@ class RecentFixesVerificationTest {
         clearSubmissionDraftForTest()
     }
 
-    @Test fun bottomSearchHeaderShowsOrionStore() {
+    @Test fun bottomSearchHeaderShowsMjStore() {
         val vm = createVm()
         vm.navTo(Tab.ANDROID)
         vm.set { it.copy(dockAction = "search", disableAnimations = true, doubleDockGuideSeen = true) }
@@ -466,7 +466,7 @@ class RecentFixesVerificationTest {
             }
         }
         pump(300)
-        rule.onNodeWithText("Orion Store").assertExists()
+        rule.onNodeWithText("MJ Store").assertExists()
     }
 
     @Test fun metrolistRefusalShowsCustomMessageAndOpensMusicCategoryOnOk() {
@@ -488,7 +488,7 @@ class RecentFixesVerificationTest {
             }
         }
         pump(500)
-        rule.onNodeWithText("Orion does not want Metrolist to be added on Orion.").assertExists()
+        rule.onNodeWithText("MJ Store does not want Metrolist to be added on MJ Store.").assertExists()
         rule.onNodeWithText("OK").performClick()
         pump(400)
         assertNull(vm.orbitRefusal)

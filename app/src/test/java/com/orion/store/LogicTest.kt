@@ -783,7 +783,7 @@ class LogicTest {
         assertEquals(Orbit.humanBytes("31.94 MB"), Orbit.apkMirrorVersionSizes(mirror)["1.9.44"])
         assertEquals(Orbit.humanBytes("31.94 MB"), Orbit.apkMirrorSize(mirror))
         assertEquals("Orbit can't maintain ReVanced apps. Follow Morphe instead.", Orbit.refused("https://github.com/revanced/revanced-manager"))
-        assertEquals("Orion does not want Metrolist to be added on Orion.", Orbit.refused("https://github.com/mostafaalagamy/Metrolist", "Metrolist"))
+        assertEquals("MJ Store does not want Metrolist to be added on MJ Store.", Orbit.refused("https://github.com/mostafaalagamy/Metrolist", "Metrolist"))
         assertEquals(null, Orbit.refused("https://github.com/MorpheApp/morphe", "Morphe"))
         assertEquals(null, Orbit.refused("https://github.com/MorpheApp/MicroG-RE", "MicroG RE", "app.revanced.android.gms", "MorpheApp"))
         assertEquals(null, Orbit.refused("", "", "app.revanced.android.gms"))
