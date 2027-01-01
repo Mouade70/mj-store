@@ -1,0 +1,374 @@
+package mj.store.ui
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.orion.store.data.AppItem
+import com.orion.store.data.Defaults
+import com.orion.store.data.Platform
+import com.orion.store.data.normalizePackageName
+import com.orion.store.ui.MainViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * MJ Store UI v2.0.0 — rebuilt from zero (first line of code), 2027-01-01.
+ * Old Orion screens were deleted, not reskinned. Only the engine is kept:
+ * catalog fetch, download/install/update state in [MainViewModel].
+ * Layout pattern: iOS 26 App Store (Today editorial, charts, GET pills,
+ * floating Liquid Glass tab bar) with MJ identity. Original code/assets.
+ */
+
+enum class MjTab(val label: String, val icon: ImageVector) {
+    TODAY("Today", MjIcons.Today),
+    APPS("Apps", MjIcons.Apps),
+    GAMES("Games", MjIcons.Games),
+    SEARCH("Search", MjIcons.Search),
+    LIBRARY("Library", MjIcons.Library),
+}
+
+@Composable
+fun MjRoot(vm: MainViewModel) {
+    val settings by vm.settings.collectAsStateSafe()
+    MjTheme(settings.theme) {
+        val c = LocalMj.current
+        var tab by remember { mutableStateOf(MjTab.TODAY) }
+        var detail by remember { mutableStateOf<AppItem?>(null) }
+        // Deep links / downloads select an app in the engine: open it here.
+        LaunchedEffect(vm.selectedApp?.id) {
+            vm.selectedApp?.let { if (detail?.id != it.id) detail = it }
+        }
+        BackHandler(enabled = detail != null) { detail = null; vm.selectedApp = null }
+        Box(Modifier.fillMaxSize().background(c.canvas)) {
+            AnimatedContent(
+                targetState = detail,
+                transitionSpec = {
+                    if (targetState != null)
+                        (slideInHorizontally(spring(stiffness = 320f)) { it / 3 } + fadeIn()) togetherWith fadeOut()
+                    else
+                        fadeIn() togetherWith (slideOutHorizontally(spring(stiffness = 320f)) { it / 3 } + fadeOut())
+                },
+                label = "detail",
+            ) { app ->
+                if (app != null) {
+                    MjDetail(vm, app, onBack = { detail = null; vm.selectedApp = null }, onOpen = { detail = it })
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f)) {
+                            AnimatedContent(targetState = tab, label = "tab",
+                                transitionSpec = { fadeIn() togetherWith fadeOut() }) { t ->
+                                when (t) {
+                                    MjTab.TODAY -> TodayScreen(vm) { detail = it }
+                                    MjTab.APPS -> AppsScreen(vm, gamesOnly = false) { detail = it }
+                                    MjTab.GAMES -> AppsScreen(vm, gamesOnly = true) { detail = it }
+                                    MjTab.SEARCH -> SearchScreen(vm) { detail = it }
+                                    MjTab.LIBRARY -> LibraryScreen(vm) { detail = it }
+                                }
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        GlassTabBar(tab, vm.libraryUpdates.size) { tab = it }
+                    }
+                }
+            }
+            SnackbarHost(vm.snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp))
+        }
+    }
+}
+
+@Composable
+private fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateSafe(): androidx.compose.runtime.State<T> =
+    collectAsState()
+
+// ---------------------------------------------------------------- glass bar
+
+@Composable
+private fun GlassTabBar(tab: MjTab, updateCount: Int, onTab: (MjTab) -> Unit) {
+    val c = LocalMj.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Box(
+        Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+            .shadow(18.dp, RoundedCornerShape(32.dp), ambientColor = Color.Black.copy(alpha = .18f))
+            .clip(RoundedCornerShape(32.dp))
+            .background(c.glass)
+            .border(0.5.dp, c.glassBorder, RoundedCornerShape(32.dp))
+            .padding(6.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            MjTab.entries.forEach { t ->
+                val selected = t == tab
+                val bg by animateColorAsState(if (selected) c.pillBg else Color.Transparent, label = "pill")
+                val fg = if (selected) (if (c.dark) Color.Black else Color.White) else c.secondary
+                Box(
+                    Modifier.clip(RoundedCornerShape(26.dp)).background(bg)
+                        .clickable { onTab(t) }
+                        .padding(horizontal = 13.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box {
+                            Icon(t.icon, t.label, tint = fg, modifier = Modifier.size(24.dp))
+                            if (t == MjTab.LIBRARY && updateCount > 0) {
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp)
+                                        .clip(CircleShape).background(Mj.Red)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                ) {
+                                    Text("$updateCount", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        Text(t.label, color = fg, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        if (rtl) Spacer(Modifier.size(0.dp))
+    }
+}
+
+// ---------------------------------------------------------------- shared
+
+@Composable
+fun AppArtwork(app: AppItem, size: androidx.compose.ui.unit.Dp, radius: androidx.compose.ui.unit.Dp = Mj.ArtRadius) {
+    val c = LocalMj.current
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(radius)).background(c.cardAlt)
+            .border(0.5.dp, c.hairline, RoundedCornerShape(radius)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (app.icon.isNotBlank()) {
+            AsyncImage(app.icon, app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Text(app.name.take(1).uppercase(), color = c.secondary, fontWeight = FontWeight.Bold,
+                fontSize = (size.value * 0.42f).sp)
+        }
+    }
+}
+
+@Composable
+fun GetPill(vm: MainViewModel, app: AppItem, compact: Boolean = false) {
+    val c = LocalMj.current
+    val ctx = LocalContext.current
+    val pkg = normalizePackageName(app.packageName)
+    val installed = app.id in vm.s.installedVersions || (pkg.isNotEmpty() && pkg in vm.installedPackagesMap)
+    val hasUpdate = vm.libraryUpdates.any { it.id == app.id }
+    val progress = vm.dlProgress[app.id] ?: vm.d.downloadProgress[app.id]
+    val downloading = app.id in vm.d.activeDownloads || progress != null
+    val label = when {
+        downloading -> "${((progress ?: 0f) * 100).toInt()}%"
+        hasUpdate -> "UPDATE"
+        installed -> "OPEN"
+        else -> "GET"
+    }
+    Box(
+        Modifier.clip(CircleShape)
+            .background(if (hasUpdate || downloading) Mj.Red else c.getBg)
+            .clickable {
+                when {
+                    downloading -> vm.cancelDownload(app.id)
+                    installed && !hasUpdate -> {
+                        val launch = pkg.takeIf { it.isNotEmpty() }
+                            ?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
+                        if (launch != null) ctx.startActivity(launch) else vm.download(app)
+                    }
+                    else -> vm.download(app)
+                }
+            }
+            .padding(horizontal = if (compact) 16.dp else 22.dp, vertical = if (compact) 6.dp else 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (hasUpdate || downloading) Color.White else c.getInk,
+            fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
+    }
+}
+
+@Composable
+fun RatingLine(app: AppItem, showCount: Boolean = true) {
+    val c = LocalMj.current
+    val stars = app.stars
+    val downloads = app.downloadCount
+    if (stars == null && downloads == null) {
+        Text(app.category, color = c.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (stars != null) {
+            Icon(MjIcons.Star, null, tint = c.tertiary, modifier = Modifier.size(12.dp))
+            Text(formatCount(stars.toLong()), color = c.secondary, fontSize = 13.sp)
+        }
+        if (showCount && downloads != null) {
+            if (stars != null) Text("·", color = c.tertiary, fontSize = 13.sp)
+            Icon(MjIcons.Download, null, tint = c.tertiary, modifier = Modifier.size(12.dp))
+            Text(formatCount(downloads), color = c.secondary, fontSize = 13.sp)
+        }
+    }
+}
+
+fun formatCount(n: Long): String = when {
+    n >= 1_000_000 -> String.format(Locale.US, "%.1fM", n / 1_000_000.0)
+    n >= 1_000 -> String.format(Locale.US, "%.1fK", n / 1_000.0)
+    else -> "$n"
+}
+
+@Composable
+fun SectionHeader(title: String, subtitle: String? = null) {
+    val c = LocalMj.current
+    Column(Modifier.padding(horizontal = Mj.Margin).padding(top = 26.dp, bottom = 12.dp)) {
+        Text(title, color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
+        if (subtitle != null) Text(subtitle, color = c.secondary, fontSize = 14.sp)
+    }
+}
+
+@Composable
+fun LargeTitle(title: String, kicker: String? = null, trailing: @Composable (() -> Unit)? = null) {
+    val c = LocalMj.current
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding()
+            .padding(horizontal = Mj.Margin).padding(top = 14.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Column(Modifier.weight(1f)) {
+            if (kicker != null) Text(kicker.uppercase(), color = c.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = c.ink, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+        }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun ChartRow(vm: MainViewModel, rank: Int?, app: AppItem, onOpen: (AppItem) -> Unit) {
+    val c = LocalMj.current
+    Row(
+        Modifier.fillMaxWidth().clickable { onOpen(app) }
+            .padding(horizontal = Mj.Margin, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (rank != null) {
+            Text("$rank", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.width(30.dp), textAlign = TextAlign.Start)
+        }
+        AppArtwork(app, 58.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(app.name, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(app.category, color = c.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            RatingLine(app)
+        }
+        Spacer(Modifier.width(10.dp))
+        GetPill(vm, app, compact = true)
+    }
+}
+
+@Composable
+fun HairlineDivider(startIndent: androidx.compose.ui.unit.Dp = 110.dp) {
+    val c = LocalMj.current
+    Box(Modifier.padding(start = startIndent, end = Mj.Margin).fillMaxWidth().height(0.5.dp).background(c.hairline))
+}
+
+@Composable
+fun CatalogState(vm: MainViewModel, content: @Composable (List<AppItem>) -> Unit) {
+    val c = LocalMj.current
+    val apps = remember(vm.d.apps) {
+        vm.d.apps.filter { it.platform == Platform.ANDROID }
+    }
+    when {
+        apps.isNotEmpty() -> content(apps)
+        vm.loading -> Column(
+            Modifier.fillMaxSize().statusBarsPadding().padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            CircularProgressIndicator(color = Mj.Red)
+            Spacer(Modifier.height(16.dp))
+            Text("Loading the catalog…", color = c.secondary, fontSize = 15.sp)
+        }
+        else -> Column(
+            Modifier.fillMaxSize().statusBarsPadding().padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(MjIcons.Bag, null, tint = c.tertiary, modifier = Modifier.size(54.dp))
+            Spacer(Modifier.height(16.dp))
+            Text("No apps loaded", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(vm.catalogError ?: "Check your connection and try again.",
+                color = c.secondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(18.dp))
+            Box(
+                Modifier.clip(CircleShape).background(Mj.Red).clickable { vm.loadApps(true) }
+                    .padding(horizontal = 26.dp, vertical = 11.dp),
+            ) { Text("Try Again", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+        }
+    }
+}

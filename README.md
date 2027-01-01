@@ -7,12 +7,13 @@ resolves app releases directly from their upstream sources (GitHub, GitLab and
 Codeberg), and installs and updates them on-device — with the source of every
 download visible instead of hidden behind a private backend.
 
-> **Status:** MJ Store 1.1.0 — iOS 26 / App Store-inspired redesign, catalog
-> loading fixes, de-Orion links and OTA updates from this repository's
-> [Releases](https://github.com/Mouade70/mj-store/releases). Download the APK
-> from Releases or build from source (see [Building](#building)). There are
-> no MJ Store screenshots yet — screenshots will be added from a real MJ
-> Store build, not reused from upstream.
+> **Status:** MJ Store 2.0.0 — the user interface was rebuilt from zero
+> (`mj.store.ui`: Today, Apps, Games, Search, Library, app detail) and every
+> Orion UI screen was deleted; only the catalog/download/install/update
+> engine is kept from the fork. OTA updates come from this repository's
+> [Releases](https://github.com/Mouade70/mj-store/releases). MJ Music is
+> featured inside the store. Download the APK from Releases or build from
+> source (see [Building](#building)).
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Platform: Android](https://img.shields.io/badge/Platform-Android%207.0%2B-green.svg)](#requirements)
@@ -25,10 +26,11 @@ MJ Store is a **fork of [Orion Store](https://github.com/RookieEnough/Orion-Stor
 by RookieEnough (RookieZ)**, used and redistributed under the
 **GNU General Public License v3.0** (see [LICENSE](LICENSE)).
 
-- The overwhelming majority of the code in this repository was written by the
-  Orion Store project. MJ Store's changes are a rebrand and fork-level
-  adjustments on top of that work; they are tracked in
-  [CHANGELOG.md](CHANGELOG.md) and [docs/MIGRATION.md](docs/MIGRATION.md).
+- The store engine (catalog, download, install, updates) comes from the
+  Orion Store project. The entire user interface in `mj.store.ui` is new MJ
+  code written for MJ Store 2.0.0; all Orion UI screens were deleted.
+  Changes are tracked in [CHANGELOG.md](CHANGELOG.md) and
+  [DESIGN.md](DESIGN.md).
 - MJ Store is **not** Orion Store, is not affiliated with or endorsed by
   RookieEnough, and its builds are signed with a different key under a
   different application ID (`app.mjstore.android`). It installs alongside

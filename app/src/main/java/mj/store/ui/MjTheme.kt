@@ -1,0 +1,101 @@
+package mj.store.ui
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * MJ Store design tokens — written from zero for v2.0.0.
+ *
+ * Measurements (Copy Any UI / Apple HIG method, original MJ identity):
+ * 20dp page margins, 34sp large title, 22sp section title, 17sp headline,
+ * 15sp body, 13sp subhead, 12sp caption; 44dp minimum touch targets;
+ * 62dp chart artwork, 54dp row artwork; cards 22dp radius, artwork 14dp
+ * squircle radius, pills fully round; Liquid Glass only on floating chrome
+ * (tab bar, search field, detail back button) — content stays solid.
+ * Canvas #F5F5F7 light / #000000 dark, ink #1D1D1F, accent MJ red #E31B23,
+ * link blue #0071E3. No purple anywhere. No emoji icons.
+ */
+object Mj {
+    val Red = Color(0xFFE31B23)
+    val Blue = Color(0xFF0071E3)
+    val Margin = 20.dp
+    val CardRadius = 22.dp
+    val ArtRadius = 14.dp
+}
+
+data class MjColors(
+    val dark: Boolean,
+    val canvas: Color,
+    val card: Color,
+    val cardAlt: Color,
+    val ink: Color,
+    val secondary: Color,
+    val tertiary: Color,
+    val hairline: Color,
+    val glass: Color,
+    val glassBorder: Color,
+    val pillBg: Color,
+    val getBg: Color,
+    val getInk: Color,
+    val chipBg: Color,
+)
+
+val LocalMj = staticCompositionLocalOf<MjColors> { error("MjTheme missing") }
+
+private val Light = MjColors(
+    dark = false,
+    canvas = Color(0xFFF5F5F7), card = Color(0xFFFFFFFF), cardAlt = Color(0xFFECECF0),
+    ink = Color(0xFF1D1D1F), secondary = Color(0xFF6E6E73), tertiary = Color(0xFFAEAEB2),
+    hairline = Color(0x1A000000), glass = Color(0xB8FFFFFF), glassBorder = Color(0x33000000),
+    pillBg = Color(0xFF1D1D1F), getBg = Color(0xFFE8E8ED), getInk = Color(0xFF0071E3),
+    chipBg = Color(0xFFE8E8ED),
+)
+private val Dark = MjColors(
+    dark = true,
+    canvas = Color(0xFF000000), card = Color(0xFF1C1C1E), cardAlt = Color(0xFF2C2C2E),
+    ink = Color(0xFFF5F5F7), secondary = Color(0xFF98989F), tertiary = Color(0xFF636366),
+    hairline = Color(0x26FFFFFF), glass = Color(0xB81C1C1E), glassBorder = Color(0x33FFFFFF),
+    pillBg = Color(0xFFF5F5F7), getBg = Color(0xFF2C2C2E), getInk = Color(0xFF2997FF),
+    chipBg = Color(0xFF2C2C2E),
+)
+
+@Composable
+fun MjTheme(themeSetting: String, content: @Composable () -> Unit) {
+    val dark = when (themeSetting) {
+        "dark", "dusk", "oled" -> true
+        "system" -> isSystemInDarkTheme()
+        else -> false
+    }
+    val c = if (dark) Dark else Light
+    val scheme = if (dark) darkColorScheme(
+        primary = Mj.Red, background = c.canvas, surface = c.card,
+        onBackground = c.ink, onSurface = c.ink, onSurfaceVariant = c.secondary,
+    ) else lightColorScheme(
+        primary = Mj.Red, background = c.canvas, surface = c.card,
+        onBackground = c.ink, onSurface = c.ink, onSurfaceVariant = c.secondary,
+    )
+    val type = Typography(
+        displayLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = (-0.4).sp),
+        headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-0.2).sp),
+        titleMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
+        bodyLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 17.sp, lineHeight = 23.sp),
+        bodyMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 15.sp, lineHeight = 20.sp),
+        bodySmall = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 13.sp, lineHeight = 17.sp),
+        labelSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+    )
+    CompositionLocalProvider(LocalMj provides c) {
+        MaterialTheme(colorScheme = scheme, typography = type, content = content)
+    }
+}

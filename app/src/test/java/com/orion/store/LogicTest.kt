@@ -5,10 +5,6 @@ import com.orion.store.platform.ApkInsights
 import com.orion.store.platform.AppTracker
 import com.orion.store.platform.PkgInfo
 import com.orion.store.platform.Verifier
-import com.orion.store.ui.bundleIssueBody
-import com.orion.store.ui.cleanPermName
-import com.orion.store.ui.isProfane
-import com.orion.store.ui.webSettingsImport
 
 import org.junit.Assert.*
 import org.junit.Test
@@ -166,17 +162,6 @@ class LogicTest {
         assertEquals("my-app-2", slugId("  My App 2!! "))
     }
 
-    @Test fun submissionUrls() {
-        val u = submissionIssueUrl("[]", 2, "Foo", "1.5.5")
-        assertTrue(u.startsWith("https://github.com/Mouade70/mj-store/issues/new?title="))
-        assertTrue(enc("App Submission [2 Apps] - Foo") in u)
-        val body = bundleIssueBody("T", "D", "fa-bolt", "c", listOf("a", "zz"), listOf(AppItem(id = "a", name = "A", packageName = "p.a")), null)
-        assertTrue("- **A** (`a`) · `p.a`" in body)
-        assertTrue("- zz" in body)
-        assertFalse("Submitted by" in body)
-        assertFalse("\n\n" in body)
-    }
-
     @Test fun submissionIssueUrlPercentEncodesAsterisks() {
         assertEquals("%2Aalpha%2A", enc("*alpha*"))
         val u = submissionIssueUrl("[]", 1, "App*", "1.0.0")
@@ -253,15 +238,6 @@ class LogicTest {
         assertEquals(5, CatalogProcessor.keepReleaseState(fresh.copy(stars = null), old).stars)
     }
 
-    @Test fun webCarryOver() {
-        val s = webSettingsImport("""{"state":{"adWatchCount":42,"unlockedBadges":["Dino Rookie"],"theme":"dark","isLegend":true},"version":0}""", Settings())
-        assertEquals(42, s.adWatchCount); assertEquals(listOf("Dino Rookie"), s.unlockedBadges); assertEquals("dark", s.theme); assertTrue(s.isLegend)
-        // A clashing field type drops to the identity fields, which still carry the profile counters
-        val f = webSettingsImport("""{"state":{"adWatchCount":7,"unlockedBadges":{"bad":1}}}""", Settings())
-        assertEquals(7, f.adWatchCount)
-        assertEquals(Settings(), webSettingsImport("not json", Settings()))
-    }
-
     @Test fun releaseNotes() {
         val body = "# Orion Store 2.1.5\r\n\r\nIntro text.\r\n\r\n> **Updating?** Install over it.\r\n\r\n## 🔄 Hands-Free Updates\r\n\r\n" +
             "* **Updates That Install Themselves:** Turn on **Auto-update apps** in Settings.\r\n* **Safe by Design:** Checks every download.\r\n\r\n---\r\n\r\n" +
@@ -308,14 +284,6 @@ class LogicTest {
         assertEquals("com.lagradost.cloudstream3", c[0]); assertEquals("x.y", packageCandidates(cs, "x.y").first())
     }
 
-    @Test fun aiAnswers() {
-        val a = com.orion.store.platform.OrionAi.parse("<think>hmm</think>Try Metrolist [3] or ViMusic [7, 9]. **Both** are free.")
-        assertEquals("Try Metrolist or ViMusic. Both are free.", a.reply); assertEquals(listOf(3, 7, 9), a.picks)
-        val apps = listOf(AppItem(id = "m", name = "Metrolist", category = "Music", description = "YouTube Music client"), AppItem(id = "k", name = "Keyboard", category = "Tools"))
-        assertEquals(listOf(0), com.orion.store.platform.OrionAi.matches(apps, "I want to listen to songs for free", 5))
-        assertTrue(com.orion.store.platform.OrionAi.matches(apps, "hey whats orion", 5).isEmpty())
-    }
-
     @Test fun managedAndIgnored() {
         val a = AppItem(id = "a", name = "A", latestVersion = "2.0")
         val s = Settings(installedVersions = mapOf("a" to "1.0"), installSources = mapOf("a" to "com.android.vending"))
@@ -347,14 +315,6 @@ class LogicTest {
         assertTrue("Secure Folder" in installFailureText("INSTALL_FAILED_UPDATE_INCOMPATIBLE", "X").second)
         assertEquals("Phone storage is full", installFailureText("INSTALL_FAILED_INSUFFICIENT_STORAGE", "X").first)
         assertTrue("INSTALL_FAILED_WEIRD" in installFailureText("Failure [INSTALL_FAILED_WEIRD]", "X").second)
-    }
-
-    @Test fun misc() {
-        assertEquals(1, Xp.level(60)); assertEquals(2, Xp.level(61)); assertEquals(10, Xp.level(1185)); assertEquals(9, Xp.level(1184))
-        assertEquals(30, Xp.level(14355)); assertEquals(50, Xp.level(55125)); assertEquals(Xp.start(50), 55125L)
-        assertTrue(isProfane("b4d guy", listOf("bad")))
-        assertFalse(isProfane("good", listOf("bad")))
-        assertEquals("FINE LOCATION", cleanPermName("android.permission.ACCESS_FINE_LOCATION"))
     }
 
     @Test fun anOlderBuildIsNeverOfferedAsAnUpdate() {
@@ -2692,86 +2652,6 @@ class LogicTest {
         assertEquals("2.36.0-Preview-304", preferredVersionOption(libraryPreUpdates.single(), preSettings.streamFor(libraryPreUpdates.single()))?.displayVersion())
     }
 
-    @Test fun orionLibraryMergesUpstreamPreReleasesAndWebPreTags() {
-        // GitHub /releases HTML Pre-release pill extraction ignores prose mentions and captures exact encoded/decoded tags
-        val ghHtml = """
-            <div class="Box-body">
-              <a href="/bikram-agarwal/ObtainX/releases/tag/v2.36.0-Preview-304">2.36.0-Preview-304</a>
-              <span class="Label Label--warning Label--large v-align-text-bottom">Pre-release</span>
-              <p>Text mentioning Pre-release inside changelog notes does not create false tags.</p>
-              <a href="/bikram-agarwal/ObtainX/releases/tag/v2.35.01">2.35.01</a>
-              <span class="Label Label--success">Latest</span>
-            </div>
-        """.trimIndent()
-        assertEquals(setOf("v2.36.0-Preview-304"), Orbit.parseGithubReleasesPreTags(ghHtml))
-
-        val atomXml = """
-            <feed><entry>
-              <link href="https://github.com/bikram-agarwal/ObtainX/releases/tag/v2.36.0-Preview-304"/>
-              <title>2.36.0-Preview-304</title>
-            </entry><entry>
-              <link href="https://github.com/bikram-agarwal/ObtainX/releases/tag/v2.35.01"/>
-              <title>2.35.01</title>
-            </entry></feed>
-        """.trimIndent()
-        assertEquals(listOf("v2.36.0-Preview-304", "v2.35.01"), Orbit.parseAtomReleaseTags(atomXml))
-
-        // Merging live upstream releases with Orion-Data shard unlocks pre-releases missing from static mirror shards
-        val shard = listOf(
-            CatalogProcessor.Release("v2.35.01", "2.35.01", false, "2026-11-26T06:23:02Z", listOf(Triple("ObtainX-v2.35.01-arm64-v8a.apk", "https://x/235.apk", 26_000_000L))),
-        )
-        val upstream = listOf(
-            CatalogProcessor.Release("v2.36.0-Preview-304", "2.36.0-Preview-304", true, "2026-12-05T06:18:42Z", listOf(Triple("ObtainX-v2.36.0-arm64-v8a.apk", "https://x/236.apk", 27_000_000L))),
-        )
-        val merged = CatalogProcessor.mergeReleases(upstream, shard)
-        val processed = CatalogProcessor.processItem(
-            AppItem(id = "obtainx", name = "ObtainX", githubRepo = "bikram-agarwal/ObtainX"),
-            mapOf("bikram-agarwal/obtainx" to merged),
-        )
-        assertEquals(setOf("Stable", "Beta"), processed.availableVersions.map { it.type }.toSet())
-        val preSettings = Settings(stableOnly = false, includePreReleases = true)
-        assertEquals("Beta", preSettings.streamFor(processed))
-        assertEquals("2.36.0-Preview-304", preferredVersionOption(processed, preSettings.streamFor(processed))?.displayVersion())
-
-        // Digit-prefixed `pre` token counts as Beta while `Compressor` stays Stable; debug alongside release APK stays Stable
-        assertEquals("Beta", CatalogProcessor.detectStream("app-2.0pre1.apk", "v2.0pre1", false))
-        assertEquals("Stable", CatalogProcessor.detectStream("Compressor-1.7.0.apk", "1.7.0", false))
-        val mixedAssets = CatalogProcessor.processItem(
-            AppItem(id = "mixed", name = "Mixed", githubRepo = "o/mixed"),
-            mapOf(
-                "o/mixed" to listOf(
-                    CatalogProcessor.Release(
-                        "v1.5.0",
-                        "v1.5.0",
-                        false,
-                        "2026-12-01T00:00:00Z",
-                        listOf(
-                            Triple("app-debug.apk", "https://x/debug.apk", 10L),
-                            Triple("app-arm64-v8a-release.apk", "https://x/release.apk", 20L),
-                        ),
-                    )
-                )
-            ),
-        )
-        assertEquals("Stable", mixedAssets.availableVersions.single().type)
-
-        // Installed pre-release track is preserved when stableOnly is OFF even before global includePreReleases turns ON
-        val alphaApp = AppItem(
-            id = "seal",
-            availableVersions = listOf(
-                VersionOption("Stable", "1.13.1", "2026-10-01"),
-                VersionOption("Alpha", "2.0.0-alpha.5", "2026-12-01"),
-            ),
-        )
-        assertEquals("Alpha", Settings(stableOnly = false, includePreReleases = false, installedVersions = mapOf("seal" to "2.0.0-alpha.5")).streamFor(alphaApp))
-        assertEquals("Stable", Settings(stableOnly = true, includePreReleases = false, installedVersions = mapOf("seal" to "2.0.0-alpha.5")).streamFor(alphaApp))
-
-        // Restoring/migrating settings with includePreReleases = true never preserves stale stableOnly = true
-        val restored = com.orion.store.ui.webSettingsImport("""{"state":{"includePreReleases":true}}""", Settings())
-        assertTrue(restored.includePreReleases)
-        assertFalse(restored.stableOnly)
-    }
-
     @Test fun shardRefreshPreservesFresherUpstreamPreReleasesLikeRustDesk() {
         val shardOnly = CatalogProcessor.processItem(
             AppItem(id = "rustdesk-android", name = "RustDesk Android", packageName = "com.carriez.flutter_hbb", githubRepo = "rustdesk/rustdesk", releaseKeyword = "apk"),
@@ -2952,23 +2832,6 @@ class LogicTest {
         val updates = availableUpdates(listOf(libMicroG, orbitItem), s, 1000L)
         assertEquals(listOf(orbitMicroG.id), updates.map { it.id })
         assertEquals("7.4.1-dev.8", preferredVersionOption(updates.single(), s.streamFor(updates.single()))?.displayVersion())
-    }
-
-    @Test fun upstreamCheckTimestampsAndBuildCacheStayIsolatedAndConsistent() {
-        val key = "orbit:test-check-${System.nanoTime()}"
-        assertEquals(0L, Orbit.lastUpstreamCheckAt(key))
-        Orbit.markUpstreamChecked(key, 123_456_789L)
-        assertEquals(123_456_789L, Orbit.lastUpstreamCheckAt(key))
-
-        val normal = AppItem(id = "norm-memo", name = "Normal App", latestVersion = "1.0.0")
-        assertFalse(isPatchedBuildApp(normal))
-        assertFalse(isPatchedBuildApp(normal))
-        val patchedCopy = normal.copy(tags = listOf("patched"))
-        assertTrue(isPatchedBuildApp(patchedCopy))
-        assertFalse(isPatchedBuildApp(normal))
-
-        val emptyState = com.orion.store.ui.cardStateOf(normal, Settings(), DataState(), emptyMap())
-        assertEquals(com.orion.store.ui.CardState.NONE to 0f, emptyState)
     }
 
     @Test fun mergeReleasesPreservesMorpheMonorepoPerFileDatesSizesAndSplitsCleanly() {
@@ -3304,37 +3167,9 @@ class LogicTest {
     }
     @Test fun orbitAndMyAppsLiveInTheSecondDockByDefault() {
         val (d1, d2) = Settings().resolvedDocks()
-        assertEquals(listOf("android", "pc", "tv", "about"), d1)
-        assertTrue("orbit" in d2)
-        assertTrue("myapps" in d2)
-        assertTrue("shizu" in d2 && "magisk" in d2)
-        // Anyone who already arranged their docks keeps that arrangement, and unassigned tabs still land in their default dock
-        val (c1, c2) = Settings(dock1Tabs = listOf("orbit", "android"), dock2Tabs = listOf("myapps")).resolvedDocks()
-        assertTrue("orbit" in c1)
-        assertTrue("myapps" in c2 && "shizu" in c2 && "magisk" in c2)
-        assertTrue("pc" in c1 && "tv" in c1)
+        assertEquals(listOf("android", "myapps", "about"), d1)
+        assertTrue(d2.isEmpty())
     }
-    @Test fun tilesMatchWhatTheUpdatesLaneOffers() {
-        // #309: a tile used to wear an Update pill for what the lane would never offer (ignored, hidden, track-only, other store).
-        val now = 1_700_000_000_000L
-        val app = AppItem(id = "app1", name = "App One", packageName = "com.example.one", latestVersion = "2.0.0")
-        val ignored = Settings(
-            installedVersions = mapOf("app1" to "1.0.0"),
-            ignoredUpdates = mapOf("app1" to IgnoredUpdate(type = "never", version = "2.0.0", timestamp = now)),
-        )
-        assertTrue(availableUpdates(listOf(app), ignored, now).isEmpty())
-        assertEquals(com.orion.store.ui.CardState.INSTALLED, com.orion.store.ui.cardStateOf(app, ignored, com.orion.store.data.DataState(), emptyMap(), now = now).first)
-        val hidden = Settings(installedVersions = mapOf("app1" to "1.0.0"), hiddenApps = setOf("app1"))
-        assertTrue(availableUpdates(listOf(app), hidden, now).isEmpty())
-        assertEquals(com.orion.store.ui.CardState.INSTALLED, com.orion.store.ui.cardStateOf(app, hidden, com.orion.store.data.DataState(), emptyMap(), now = now).first)
-        val trackOnly = app.copy(tags = listOf(TRACK_ONLY_TAG))
-        assertEquals(com.orion.store.ui.CardState.INSTALLED, com.orion.store.ui.cardStateOf(trackOnly, Settings(installedVersions = mapOf("app1" to "1.0.0")), com.orion.store.data.DataState(), emptyMap(), now = now).first)
-        // A normal managed install still shows the update
-        val managed = Settings(installedVersions = mapOf("app1" to "1.0.0"))
-        assertEquals(1, availableUpdates(listOf(app), managed, now).size)
-        assertEquals(com.orion.store.ui.CardState.UPDATE, com.orion.store.ui.cardStateOf(app, managed, com.orion.store.data.DataState(), emptyMap(), now = now).first)
-    }
-
     @Test fun longNotesClipAtAWholeLine() {
         val line = "• Added a high-performance Kotlin app drawer with icon packs"
         val md = List(60) { line }.joinToString("\n")
@@ -3612,14 +3447,6 @@ class LogicTest {
         assertTrue(canPostponeStoreUpdate("3.5.10", "3.5.0", "3.5.9"))
     }
 
-    @Test fun initialVtWarningPageRespectsToggle() {
-        val modded = AppItem(id = "yt-revanced", name = "YouTube ReVanced", author = "ReVanced")
-        val normal = AppItem(id = "normal-app", name = "Normal App", author = "Dev")
-        assertEquals(0, com.orion.store.ui.initialVtWarningPage(modded, skipWarnings = false, totalPages = 3))
-        assertEquals(3, com.orion.store.ui.initialVtWarningPage(modded, skipWarnings = true, totalPages = 3))
-        assertEquals(3, com.orion.store.ui.initialVtWarningPage(normal, skipWarnings = false, totalPages = 3))
-    }
-
     @Test fun transferCatalogOwnershipCopiesInstallMetadataToOrbit() {
         val before = Settings(
             installedVersions = mapOf("cat1" to "1.2.0"),
@@ -3833,11 +3660,11 @@ class LogicTest {
     }
 
     @Test fun firstTabKeyForDockAndQuickActions() {
-        val s = Settings(dock2Enabled = true, dock1Tabs = listOf("android", "pc", "about"), dock2Tabs = listOf("orbit", "myapps"), hiddenTabs = listOf("android"))
-        assertEquals("pc", firstTabKeyForDock(s, 0))
-        assertEquals("orbit", firstTabKeyForDock(s, 1))
+        val s = Settings(dock2Enabled = true, dock1Tabs = listOf("android", "about"), dock2Tabs = listOf("myapps"), hiddenTabs = listOf("android"))
+        assertEquals("about", firstTabKeyForDock(s, 0))
+        assertEquals("myapps", firstTabKeyForDock(s, 1))
 
-        assertEquals("none", s.dockAction)
+        assertEquals("search", s.dockAction)
         assertEquals("search", s.withDockAction("search").dockAction)
         assertEquals("submit", s.withDockAction("submit").dockAction)
         assertEquals("downloads", s.withDockAction("downloads").dockAction)

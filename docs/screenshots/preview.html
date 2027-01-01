@@ -1,0 +1,64 @@
+<!doctype html><meta charset="utf-8"><title>MJ Store v2 preview (HTML mock, same design tokens)</title>
+<style>
+*{box-sizing:border-box;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;margin:0}
+body{background:#d8d8de;display:flex;gap:28px;padding:28px}
+.phone{width:400px;height:860px;background:#F5F5F7;border-radius:44px;overflow:hidden;position:relative;box-shadow:0 24px 60px rgba(0,0,0,.25);flex:none}
+.kicker{color:#6E6E73;font-size:13px;font-weight:600;letter-spacing:.4px;text-transform:uppercase}
+h1{font-size:34px;letter-spacing:-.4px;color:#1D1D1F}
+.head{padding:54px 20px 6px}
+.hero{margin:14px 20px;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.14)}
+.hero .img{height:300px;position:relative}
+.hero .img img{width:100%;height:100%;object-fit:cover}
+.hero .grad{position:absolute;inset:0;background:linear-gradient(transparent 55%,rgba(0,0,0,.55))}
+.hero .cap{position:absolute;left:18px;bottom:16px;color:#fff}
+.hero .cap small{font-size:12px;font-weight:700;opacity:.85;letter-spacing:.6px}
+.hero .cap div{font-size:26px;font-weight:800}
+.row{display:flex;align-items:center;gap:12px;padding:16px}
+.row img{width:48px;height:48px;border-radius:12px}
+.row b{font-size:15px;color:#1D1D1F;display:block}
+.row span{font-size:13px;color:#6E6E73}
+.get{margin-left:auto;background:#E8E8ED;color:#0071E3;font-weight:800;font-size:14px;padding:7px 18px;border-radius:999px}
+h2{font-size:22px;color:#1D1D1F;padding:22px 20px 4px}
+.sub{color:#6E6E73;font-size:14px;padding:0 20px 8px}
+.chart{display:flex;align-items:center;gap:12px;padding:9px 20px}
+.chart .n{width:30px;font-size:17px;font-weight:600}
+.chart .art{width:58px;height:58px;border-radius:14px;background:#ECECF0;display:flex;align-items:center;justify-content:center;font-weight:800;color:#6E6E73;font-size:22px}
+.chart b{font-size:16px;color:#1D1D1F;display:block}
+.chart span{font-size:13px;color:#6E6E73;display:block}
+.tabbar{position:absolute;left:16px;right:16px;bottom:14px;background:rgba(255,255,255,.72);backdrop-filter:blur(18px);border:.5px solid rgba(0,0,0,.2);border-radius:32px;padding:6px;display:flex;justify-content:space-between;box-shadow:0 18px 40px rgba(0,0,0,.18)}
+.tab{flex:1;text-align:center;padding:8px 0;border-radius:26px;color:#6E6E73;font-size:10px;font-weight:600}
+.tab.on{background:#1D1D1F;color:#fff}
+.tab i{display:block;font-style:normal;font-size:20px;line-height:24px}
+.detail-head{display:flex;gap:18px;padding:70px 20px 0;align-items:center}
+.detail-head img{width:118px;height:118px;border-radius:28px}
+.detail-head h3{font-size:24px;color:#1D1D1F}
+.detail-head .author{color:#0071E3;font-size:15px}
+.detail-head .cat{color:#6E6E73;font-size:14px}
+.stats{margin:24px 20px;background:#fff;border:.5px solid rgba(0,0,0,.1);border-radius:20px;display:flex;justify-content:space-evenly;padding:16px 0;text-align:center}
+.stats small{color:#AEAEB2;font-size:11px;font-weight:700;display:block}
+.stats b{font-size:17px;color:#1D1D1F}
+.shots{display:flex;gap:14px;padding:6px 20px}
+.shots img{width:230px;height:410px;object-fit:cover;border-radius:22px}
+</style>
+<div class="phone">
+  <div class="head"><div class="kicker">Friday, 1 January</div><h1>Today</h1></div>
+  <div class="hero">
+    <div class="img"><img src="real-player.jpg"><div class="grad"></div>
+      <div class="cap"><small>MUSIC</small><div>MJ Music</div></div></div>
+    <div class="row"><img src="icon-512.png"><div><b>MJ Music</b><span>Full songs, synced lyrics</span></div><div class="get">GET</div></div>
+  </div>
+  <h2>From MJ</h2><div class="sub">Made by Mouade</div>
+  <div class="chart"><img src="icon-512.png" style="width:58px;height:58px;border-radius:14px"><div><b>MJ Music</b><span>Music</span></div><div class="get">GET</div></div>
+  <h2>Trending Now</h2><div class="sub">Most downloaded in the catalog</div>
+  <div class="chart"><div class="n">1</div><div class="art">S</div><div><b>Signal</b><span>Communication</span></div><div class="get">GET</div></div>
+  <div class="chart"><div class="n">2</div><div class="art">F</div><div><b>Firefox</b><span>Browser</span></div><div class="get">GET</div></div>
+  <div class="tabbar">
+    <div class="tab on"><i>▦</i>Today</div><div class="tab"><i>⊞</i>Apps</div><div class="tab"><i>◉</i>Games</div><div class="tab"><i>⌕</i>Search</div><div class="tab"><i>▤</i>Library</div>
+  </div>
+</div>
+<div class="phone">
+  <div class="detail-head"><img src="icon-512.png"><div><h3>MJ Music</h3><div class="author">MJ</div><div class="cat">Music</div><div class="get" style="display:inline-block;margin:14px 0 0">GET</div></div></div>
+  <div class="stats"><div><small>STARS</small><b>—</b></div><div><small>DOWNLOADS</small><b>—</b></div><div><small>VERSION</small><b>5.8.1</b></div><div><small>SIZE</small><b>4.1 MB</b></div></div>
+  <h2>Preview</h2>
+  <div class="shots"><img src="real-player.jpg"></div>
+</div>

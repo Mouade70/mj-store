@@ -1,3 +1,10 @@
+## 2.0.0
+- UI rebuilt from zero in `mj.store.ui`: Today editorial, Apps, Games, Search, Library, app detail
+- All Orion UI screens deleted (28 files), plus CacheCleaner overlay and Orion AI; only catalog/download/install/update engine kept
+- iOS 26 App Store pattern: floating Liquid Glass tab bar, large titles, hero cards, numbered charts, GET pills
+- MJ Music featured inside MJ Store with real icon/screenshots; GET downloads its GitHub Release APK
+- New MJ installer sheet; OTA only from Mouade70/mj-store
+
 ## 1.1.0
 - iOS 26 / App Store-inspired redesign: Today/Library/About, glass search, large titles
 - Catalog loading robustness, honest error/retry

@@ -27,7 +27,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.orion.store.platform.Perf
 import com.orion.store.platform.ResultHost
 import com.orion.store.ui.MainViewModel
-import com.orion.store.ui.OrionRoot
+import mj.store.ui.MjRoot
 import com.orion.store.ui.Store
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -71,7 +71,7 @@ class OrionActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) { Store.settings.flow.map { it.immersive }.distinctUntilChanged().collect { applyBars(it) } }
         }
         if (savedInstanceState == null) handle(intent)
-        setContent { OrionRoot(vm) }
+        setContent { MjRoot(vm) }
         // Compose paints every pixel from the first frame on, so the window background underneath is never seen: drop it to save a full-screen fill per frame
         window.decorView.post { window.setBackgroundDrawable(null) }
     }

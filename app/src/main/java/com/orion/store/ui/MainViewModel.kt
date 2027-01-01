@@ -140,7 +140,13 @@ fun startupDestination(s: Settings, isTv: Boolean = Device.isTv): Pair<Tab, Int>
     return d1Tab to 0
 }
 
-/** Port of App.tsx orchestration: catalog load, downloads, installs, verification, forced update, toasts, startup janitor. */
+private val pretty = kotlinx.serialization.json.Json { prettyPrint = true }
+private fun inspectUrl(app: AppItem): String? =
+    app.downloadUrl.takeIf { it.isNotBlank() && it != "#" }
+        ?: app.variants.firstOrNull { it.url.isNotBlank() }?.url
+        ?: app.availableVersions.firstNotNullOfOrNull { v -> v.variants.firstOrNull { it.url.isNotBlank() }?.url }
+
+/** Engine orchestration (kept core): catalog load, downloads, installs, verification, forced update, toasts.: catalog load, downloads, installs, verification, forced update, toasts, startup janitor. */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var resCtx: Context = com.orion.store.Lang.localizedContext(app)
     private val ctx: Context get() = resCtx
@@ -228,7 +234,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var startupReady by mutableStateOf(false)
     // Declared before init: on a fresh install the migration callback fires synchronously from init
     var migratedFromWeb by mutableStateOf(false)
-    val ai = AiSession()
     var submissionCooldown by mutableStateOf<String?>(null)
     val snackbar = SnackbarHostState()
 
@@ -731,7 +736,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun migrateWeb(st: String?, dt: String?) {
         val keep = s
-        val imported = st?.let { webSettingsImport(it, keep) }?.takeIf { it !== keep }
+        val imported: Settings? = null // MJ v2: Orion web migration removed
         // forcedStoreUpdate points at a web-era APK; the welcome flag belongs to this build
         set { (imported ?: it).copy(webMigrated = true, seenNativeWelcome = it.seenNativeWelcome, forcedStoreUpdate = it.forcedStoreUpdate) }
         dt?.let { runCatching { json.parseToJsonElement(it).jsonObject["state"]?.jsonObject }.getOrNull() }?.let { d ->
@@ -1028,29 +1033,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // region root + cloud backup
     /** Writes the identity to the user's cloud document once it is due. The identity only changes while Orion runs, so checking on every resume never misses a change. */
     private var cloudWarned = false
-    fun cloudBackup(force: Boolean = false) = viewModelScope.launch {
-        val st = s; val every = mapOf("day" to 1L, "week" to 7L, "month" to 30L)[st.cloudBackupEvery]?.times(86_400_000L)
-        if (st.cloudBackupUri.isEmpty() || !force && (every == null || now() - st.lastCloudBackup < every)) return@launch
-        runCatching {
-            withContext(Dispatchers.IO) {
-                val snapOrbit = d.orbit; val snapFavs = d.favorites
-                val raw = identityExport(st, snapFavs, now(), snapOrbit, packOrbitIcons(ctx, snapOrbit))
-                ctx.contentResolver.openOutputStream(st.cloudBackupUri.toUri(), "wt")!!.use { it.write(raw.toByteArray()) }
-            }
-        }
-            .onSuccess { set { it.copy(lastCloudBackup = now()) }; if (force) { toast(ctx.getString(R.string.vm_identity_backed_up)); haptic(H.SUCCESS) } }
-            .onFailure { if (force) error(ctx.getString(R.string.vm_cloud_backup_failed_pick_the_backup)) else if (!cloudWarned) { cloudWarned = true; queue { error(ctx.getString(R.string.vm_cloud_backup_failed_pick_the_backup)) } } }
-    }
+    fun cloudBackup(force: Boolean = false) { /* MJ v2: Orion cloud identity removed */ }
 
     /** Keeps a joined pilot's Hall of Fame entry current without the Fame Gate: at most every 2 days, and only after a level up, so the relay's free quota lasts. */
-    private fun leaderboardSync() = viewModelScope.launch {
-        val st = s; val p = st.userProfile ?: return@launch; val t = now()
-        if (st.lastLeaderboardSubmissionTime == 0L || t - st.lastLeaderboardSubmissionTime < 2 * Xp.DAY_MS) return@launch
-        val xp = Xp.total(st, d.appLibrary.size)
-        if (Xp.level(xp) <= Xp.level(st.leaderboardXp) || !(st.adWatchCount >= 5 || st.isContributor) || !Xp.plausible(st, t)) return@launch
-        val url = p.avatarUrl?.ifEmpty { null } ?: CHARACTERS.firstOrNull { it.id == p.avatarId }?.url ?: return@launch
-        if (runCatching { postLeaderboard(st, xp, p.name, url, t) }.getOrNull()?.first in 200..299) set { it.copy(lastLeaderboardSubmissionTime = t, leaderboardXp = xp) }
-    }
+    private fun leaderboardSync() { /* MJ v2: Orion leaderboard removed */ }
 
     /** Root: makes Orion the installer of catalog apps installed from elsewhere, so their updates land silently here. */
     fun adoptApps() = viewModelScope.launch {
@@ -3051,7 +3037,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        if (uri?.scheme != "orionstore") return
+        if (uri?.scheme != "mjstore" && uri?.scheme != "orionstore") return
         val seg = (listOfNotNull(uri.host) + uri.pathSegments).filter { it.isNotEmpty() }
         if (seg.getOrNull(0) == "settings") { openSettings(seg.getOrNull(1) ?: "none"); return }
         if (seg.getOrNull(0) != "app" || seg.getOrNull(1) == null) return
@@ -3082,7 +3068,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 toast(ctx.getString(R.string.vm_shared_link_not_recognized)); return
             }
         val u = url.toUri()
-        if (u.scheme == "orionstore" || u.scheme == "obtainium") { deepLink(u); return }
+        if (u.scheme == "mjstore" || u.scheme == "orionstore" || u.scheme == "obtainium") { deepLink(u); return }
         // Obtainium redirect wrappers carry an explicit Orbit import target and do not need the catalog loaded first (#418).
         if (Orbit.carriesObtainiumLink(url)) {
             Orbit.parseImport(url, now()).takeIf { it.isNotEmpty() }?.let { orbitIncoming = it; tab = Tab.ORBIT; return }
@@ -3117,7 +3103,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
             "application/vnd.android.package-archive", "application/octet-stream", "application/zip", "application/x-zip-compressed", "application/xapk", "application/vnd.apkm"))
         val u = com.orion.store.platform.ResultHost.run(pick).second?.data ?: return@launch
-        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u, ctx, ApkInstallActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u, ctx, mj.store.ui.MjInstallActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     /** The download queue opens as a sheet over the current screen, not as a Settings page. */

@@ -262,7 +262,7 @@ class AppTracker(val ctx: Context) {
         }
         // Orion is an installer too now: never offer itself for the store's own installs
         val intent = pick?.let { Intent(base).setPackage(it.packageName) } ?: Intent.createChooser(base, ctx.getString(R.string.apptracker_install_app))
-            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(ctx, com.orion.store.ui.ApkInstallActivity::class.java)))
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(ctx, mj.store.ui.MjInstallActivity::class.java)))
         val t0 = android.os.SystemClock.elapsedRealtime()
         val (code, data) = ResultHost.run(intent)
         val elapsed = android.os.SystemClock.elapsedRealtime() - t0
