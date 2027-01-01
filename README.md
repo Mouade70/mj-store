@@ -10,7 +10,7 @@ MJ Store browses a public catalog of open-source apps, resolves releases
 directly from their original sources (GitHub, GitLab, Codeberg), and installs
 and updates them on-device. Every download shows where it comes from.
 
-> **Status:** MJ Store 2.1.0 — organized divisions (Movies, Music, Developer
+> **Status:** MJ Store 2.2.0 — organized divisions (Movies, Music, Developer
 > Tools, Customize Your Phone, TV, Games and more), smooth spring motion
 > everywhere, a new geometric icon, and MJ Music featured inside the store.
 > Download the APK from [Releases](https://github.com/Mouade70/mj-store/releases).

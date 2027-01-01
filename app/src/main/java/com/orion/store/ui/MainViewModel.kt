@@ -244,6 +244,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var searchFocusTick by mutableIntStateOf(0); var orbitAddRequest by mutableIntStateOf(0)
     var dockSearchOpen by mutableStateOf(false)
     var fResult by mutableStateOf<VtResult?>(null); var storeUpdateAvailable by mutableStateOf(false)
+    // MJ Store OTA (real, GitHub Releases of Mouade70/mj-store only) — see mj.store.ota.MjOta
+    var otaRelease by mutableStateOf<mj.store.ota.OtaRelease?>(null)
+    var otaStatus by mutableStateOf("idle") // idle|checking|available|downloading|verifying|ready|installing|uptodate|error
+    var otaProgress by mutableIntStateOf(0); var otaError by mutableStateOf("")
+    var otaDismissed by mutableStateOf(false)
+    private var otaJob: Job? = null
     var forcedTest by mutableStateOf<String?>(null)
     val forcedVt = VtScan(tracker, "__orion_store_self_update__", ctx.getString(R.string.vm_orion_store), app.packageName, s.virusTotalApiKey)
     private var forcedUrl = ""; private var forcedMetaVersion = ""; private var pendingScanAfterKey = false; private var forcedJob: Job? = null; private var forcedMetaJob: Job? = null; private var forcedMobileApproved = false
@@ -648,6 +654,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { delay(3800); maybeRefreshOrbit(minAgeMs = 5 * 60_000L) }
         viewModelScope.launch { delay(4500); backfillOrbitPackages() }
         popups()
+        viewModelScope.launch { delay(1500); checkMjUpdate(manual = false) }
         loadApps(false)
         startup()
         viewModelScope.launch { delay(4200); ensureShizuLoaded(fromBackground = true) }
@@ -1097,7 +1104,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             r.devError?.let { devStatus = "error"; devError = it }
             catalogError = r.devError ?: if (r.failed) "Catalog failed to load." else null
             mirrorSource = r.source; primary = true
-            launch { checkMjReleaseUpdate() }
+            checkMjUpdate(manual = false)
             // The embedded fallback is older than any catalog already on screen
             process(if (r.config == null && d.apps.isNotEmpty()) null else r.rawApps, r.mirror, r.stars)
             if (d.apps.isEmpty()) {
@@ -1601,44 +1608,113 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (s.storeBeta == on) return
         set { it.copy(storeBeta = on) }
         haptic(H.SELECTION)
-        mjUpdateChecked = false
-        viewModelScope.launch { checkMjReleaseUpdate() }
+        checkMjUpdate(manual = false)
         toast(ctx.getString(if (on) R.string.settings_beta_on else R.string.settings_beta_off))
     }
 
-    private var mjUpdateChecked = false
-
     /**
-     * MJ Store's self-update source is its own GitHub releases — never the catalog config, whose
-     * version/download fields describe upstream Orion Store (see CatalogProcessor.sanitizeConfig).
-     * Picks the newest non-draft release (pre-releases only on the beta channel) that is newer than
-     * this build and carries an APK asset under Mouade70/mj-store, then hands it to the same
-     * forced-update flow. Any failure (offline, GitHub rate limit) is silent: no update is offered.
+     * Real MJ Store OTA. Auto-checks on launch and on manual tap (Library).
+     * Source: GitHub Releases of Mouade70/mj-store only. Compares versionName;
+     * after download verifies SHA-256 (GitHub asset digest) + package + versionCode
+     * of the archive before handing it to the system installer.
      */
-    private suspend fun checkMjReleaseUpdate() {
-        if (mjUpdateChecked) return
-        mjUpdateChecked = true
-        val raw = runCatching { Net.text(Defaults.RELEASES_API, mapOf("Accept" to "application/vnd.github+json")) }.getOrNull() ?: return
-        val releases = runCatching { json.parseToJsonElement(raw) as? JsonArray }.getOrNull() ?: return
-        for (el in releases) {
-            val o = el as? kotlinx.serialization.json.JsonObject ?: continue
-            fun str(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
-            fun bool(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
-            if (bool("draft")) continue
-            if (bool("prerelease") && !s.storeBeta) continue
-            val version = str("tag_name").trim().removePrefix("v").removePrefix("V")
-            if (!isStoreUpdateAvailable(STORE_VERSION, version)) continue
-            val assets = o["assets"] as? JsonArray ?: continue
-            val apkUrl = assets.firstNotNullOfOrNull { a ->
-                val ao = a as? kotlinx.serialization.json.JsonObject ?: return@firstNotNullOfOrNull null
-                val name = (ao["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
-                val url = (ao["browser_download_url"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
-                url.takeIf { name.endsWith(".apk", ignoreCase = true) && it.startsWith(Defaults.MJ_REPO_URL + "/releases/download/") }
-            } ?: continue
-            evaluateStoreUpdate(StoreConfig(latestStoreVersion = version, storeDownloadUrl = apkUrl, changelog = str("body")))
-            return
+    fun checkMjUpdate(manual: Boolean) {
+        if (otaStatus in setOf("checking", "downloading", "verifying", "installing")) return
+        otaStatus = "checking"; otaError = ""
+        viewModelScope.launch {
+            val raw = runCatching {
+                Net.text(mj.store.ota.MjOta.RELEASES_API, mapOf("Accept" to "application/vnd.github+json"), noStore = true)
+            }.getOrElse { e ->
+                otaStatus = "error"; otaError = "Could not check for updates. ${e.message.orEmpty()}".trim()
+                if (manual) toast(otaError)
+                return@launch
+            }
+            val update = mj.store.ota.MjOta.parseUpdate(raw, STORE_VERSION, allowPrerelease = s.storeBeta)
+            if (update == null) {
+                otaRelease = null; storeUpdateAvailable = false; otaStatus = "uptodate"
+                if (manual) toast("MJ Store $STORE_VERSION is up to date")
+            } else {
+                otaRelease = update; storeUpdateAvailable = true; otaDismissed = false; otaStatus = "available"
+                if (manual) toast("MJ Store ${update.version} is available")
+            }
         }
     }
+
+    /** Download the OTA APK with progress, verify it, then install. */
+    fun startMjOta() {
+        val rel = otaRelease ?: run { checkMjUpdate(manual = true); return }
+        if (otaStatus in setOf("downloading", "verifying", "installing")) return
+        if (!tracker.canRequestInstalls()) {
+            otaStatus = "error"; otaError = "Allow MJ Store to install apps, then tap Update again."
+            runCatching { ctx.startActivity(tracker.installSettingsIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            return
+        }
+        otaError = ""; otaProgress = 0; otaStatus = "downloading"
+        otaJob?.cancel()
+        otaJob = viewModelScope.launch {
+            val existing = Downloads.file(rel.fileName)
+            val alreadyGood = existing != null && existing.exists() && rel.sizeBytes > 0 &&
+                existing.length() == rel.sizeBytes &&
+                (rel.sha256 == null || withContext(Dispatchers.IO) { mj.store.ota.MjOta.sha256(existing) } == rel.sha256)
+            if (!alreadyGood) {
+                if (runCatching { Downloads.start(rel.apkUrl, rel.fileName, urgent = true) }.isFailure) {
+                    otaStatus = "error"; otaError = "Download could not start. Check your connection and retry."; return@launch
+                }
+                while (true) {
+                    delay(500)
+                    val dl = Downloads.status(rel.fileName)
+                    otaProgress = dl.progress
+                    if (dl.status == DlStatus.RUNNING) continue
+                    Downloads.forget(rel.fileName)
+                    if (dl.status != DlStatus.SUCCESSFUL) {
+                        otaStatus = "error"; otaError = "Download failed. Check your connection and retry."; return@launch
+                    }
+                    break
+                }
+            }
+            otaProgress = 100; otaStatus = "verifying"
+            val file = Downloads.file(rel.fileName)
+            if (file == null || !file.exists() || file.length() == 0L) {
+                otaStatus = "error"; otaError = "Downloaded update file is missing. Retry."; return@launch
+            }
+            if (rel.sizeBytes > 0 && file.length() != rel.sizeBytes) {
+                otaStatus = "error"; otaError = "Update size mismatch. Retry the download."; return@launch
+            }
+            if (rel.sha256 != null) {
+                val actual = withContext(Dispatchers.IO) { mj.store.ota.MjOta.sha256(file) }
+                if (!actual.equals(rel.sha256, ignoreCase = true)) {
+                    file.delete(); otaStatus = "error"
+                    otaError = "SHA-256 verification failed. The file was deleted; retry."; return@launch
+                }
+            }
+            // Archive must really be MJ Store and newer by versionCode, not just by tag name.
+            val archive = withContext(Dispatchers.IO) {
+                runCatching { ctx.packageManager.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
+            }
+            val archiveCode = archive?.let { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) } ?: 0L
+            if (archive == null || archive.packageName != ctx.packageName ||
+                archiveCode <= com.orion.store.BuildConfig.VERSION_CODE.toLong()) {
+                otaStatus = "error"; otaError = "Update package check failed (package/versionCode). Not installing."; return@launch
+            }
+            otaStatus = "ready"
+            installMjOta(rel)
+        }
+    }
+
+    private suspend fun installMjOta(rel: mj.store.ota.OtaRelease) {
+        otaStatus = "installing"; otaError = ""
+        try {
+            // System installer owns the session and survives our own package replacement.
+            tracker.install(rel.fileName, "system", "")
+            otaStatus = "idle"; otaRelease = null; storeUpdateAvailable = false
+        } catch (e: Exception) {
+            otaStatus = "ready"
+            otaError = if (e.message?.contains("CANCELED") == true) "Install cancelled. Tap Install to try again."
+                       else "Install failed: ${e.message.orEmpty()} Tap Install to retry."
+        }
+    }
+
+    fun dismissMjOta() { otaDismissed = true }
 
     private fun evaluateStoreUpdate(c: StoreConfig) {
         // Defence in depth: even a developer config or a stale cached config may only ever

@@ -591,8 +591,18 @@ fun LibraryScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                     vm.set { it.copy(theme = next) }
                 }
                 HairlineDivider(20.dp)
-                SettingsRow("Check for MJ Store update", "Version ${com.orion.store.BuildConfig.VERSION_NAME}") {
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Defaults.MJ_REPO_URL + "/releases")))
+                SettingsRow(
+                    "Check for MJ Store update",
+                    when {
+                        vm.otaStatus == "checking" -> "Checking GitHub Releases…"
+                        vm.otaRelease != null -> "Version ${vm.otaRelease!!.version} available — tap to update"
+                        vm.otaStatus == "uptodate" -> "Version ${com.orion.store.BuildConfig.VERSION_NAME} · up to date"
+                        vm.otaError.isNotEmpty() -> vm.otaError
+                        else -> "Version ${com.orion.store.BuildConfig.VERSION_NAME}"
+                    },
+                ) {
+                    if (vm.otaRelease != null && vm.otaStatus !in setOf("downloading", "verifying", "installing")) vm.startMjOta()
+                    else vm.checkMjUpdate(manual = true)
                 }
                 HairlineDivider(20.dp)
                 SettingsRow("Refresh catalog", null) { vm.loadApps(true) }

@@ -1,4 +1,8 @@
-## 2.1.0
+## 2.2.0 — Real OTA
+
+- Real self-update (OTA) from GitHub Releases of Mouade70/mj-store: auto-check on launch, manual check in Library, update banner with progress.
+- Download verifies SHA-256 against the GitHub asset digest, plus package name and versionCode of the archive, before the system installer opens.
+- Install-permission, download, verification and install errors are shown with retry; nothing silently opens the browser anymore.
 
 - Organized divisions: Movies & Video, Music & Audio, Developer Tools,
   Customize Your Phone, TV (own tab), Games, Anime, Privacy, Social,
@@ -12,6 +16,8 @@
 - New geometric icon inspired by App Store geometry (MJ bag + A/MJ
   monogram, blue gradient, red handle), all densities/splash/assets
 - README/docs reorganized around MJ identity
+
+## 2.1.0
 
 
 ## 2.0.0

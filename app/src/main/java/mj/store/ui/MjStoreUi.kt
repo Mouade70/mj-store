@@ -171,8 +171,10 @@ fun MjRoot(vm: MainViewModel) {
                             }
                         }
                     }
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                        GlassTabBar(tab, vm.libraryUpdates.size) { tab = it }
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom,
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        MjOtaBanner(vm)
+                        GlassTabBar(tab, vm.libraryUpdates.size + if (vm.otaRelease != null) 1 else 0) { tab = it }
                     }
                 }
             }
@@ -184,6 +186,64 @@ fun MjRoot(vm: MainViewModel) {
 @Composable
 private fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateSafe(): androidx.compose.runtime.State<T> =
     collectAsState()
+
+
+// ---------------------------------------------------------------- OTA banner
+
+/** Real MJ Store OTA banner: shows when GitHub Releases has a newer MJ Store. */
+@Composable
+fun MjOtaBanner(vm: MainViewModel) {
+    val rel = vm.otaRelease ?: return
+    if (vm.otaDismissed && vm.otaStatus == "available") return
+    val c = LocalMj.current
+    val busy = vm.otaStatus in setOf("downloading", "verifying", "installing", "checking")
+    val label = when (vm.otaStatus) {
+        "downloading" -> "Downloading ${vm.otaProgress}%"
+        "verifying" -> "Verifying…"
+        "installing" -> "Installing…"
+        "ready" -> "Install"
+        "error" -> "Retry"
+        else -> "Update"
+    }
+    Column(
+        Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).fillMaxWidth()
+            .shadow(14.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = .16f))
+            .clip(RoundedCornerShape(24.dp)).background(c.glass)
+            .border(0.5.dp, c.glassBorder, RoundedCornerShape(24.dp))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("MJ Store ${rel.version} is available", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (vm.otaError.isNotEmpty()) vm.otaError
+                    else "You have ${com.orion.store.BuildConfig.VERSION_NAME}" +
+                        if (rel.sizeBytes > 0) " · ${rel.sizeBytes / 1024 / 1024} MB" else "",
+                    color = if (vm.otaError.isNotEmpty()) Mj.Red else c.secondary, fontSize = 13.sp,
+                )
+            }
+            if (vm.otaStatus == "available") {
+                Text("Later", color = c.secondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { vm.dismissMjOta() }.padding(8.dp))
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(999.dp)).background(if (busy) c.cardAlt else Mj.Blue)
+                    .then(if (busy) Modifier else Modifier.clickable { vm.startMjOta() })
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+            ) {
+                Text(label, color = if (busy) c.secondary else Color.White,
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (vm.otaStatus == "downloading") {
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp)).background(c.cardAlt)) {
+                Box(Modifier.fillMaxWidth(vm.otaProgress / 100f).height(5.dp)
+                    .clip(RoundedCornerShape(99.dp)).background(Mj.Blue))
+            }
+        }
+    }
+}
 
 // ---------------------------------------------------------------- glass bar
 
