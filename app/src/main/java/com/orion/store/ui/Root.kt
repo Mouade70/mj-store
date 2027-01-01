@@ -287,7 +287,7 @@ private fun Home(vm: MainViewModel) {
     }
 }
 
-/** Orion AI's entry point: a small translucent star on a slowly turning cookie. Drag it anywhere; the spot is saved as a fraction
+/** MJ AI's entry point: a small translucent star on a slowly turning cookie. Drag it anywhere; the spot is saved as a fraction
  *  of the screen so it survives rotation. The rail gets the same star, fixed in place. */
 @Composable
 private fun AiStarFace(vm: MainViewModel, modifier: Modifier = Modifier, lifted: Boolean = false) {
@@ -844,7 +844,7 @@ private fun TvBetaPill(vm: MainViewModel) {
         dismissButton = { TextButton({ open = false }) { Text(stringResource(R.string.root_got_it)) } })
 }
 
-private const val TV_BUG_URL = "https://github.com/RookieEnough/Orion-Store/issues/new?title=%5BTV%20beta%5D%20&body=TV%20model%3A%20%0AAndroid%20TV%20version%3A%20%0AWhat%20happened%3A%20"
+private const val TV_BUG_URL = "https://github.com/Mouade70/mj-store/issues/new?title=%5BTV%20beta%5D%20&body=TV%20model%3A%20%0AAndroid%20TV%20version%3A%20%0AWhat%20happened%3A%20"
 
 @Composable
 private fun Logo(vm: MainViewModel) {

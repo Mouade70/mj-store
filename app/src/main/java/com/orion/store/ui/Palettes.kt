@@ -500,4 +500,33 @@ private val Cocoa = Palette("cocoa", "Cocoa", CocoaLight, CocoaDark,
         surfaceContainer = Color(0xFF1B1411), surfaceContainerHigh = Color(0xFF211A17), surfaceContainerHighest = Color(0xFF2A221F), surfaceVariant = Color(0xFF2A221F), surfaceBright = Color(0xFF372F2B)),
 )
 
-val PALETTES = listOf(Orion, Ocean, Forest, Sunset, Rose, Mono, Grape, Mint, Ember, Amber, Cyber, Midnight, Lime, Cocoa)
+
+// MJ Store identity: editorial light surfaces, black ink, MJ red accent (no purple).
+private val MjLight = lightColorScheme(
+    primary = Color(0xFFE31B23), onPrimary = Color.White, primaryContainer = Color(0xFFFFE3E4), onPrimaryContainer = Color(0xFF7A0007),
+    secondary = Color(0xFF1D1D1F), onSecondary = Color.White, secondaryContainer = Color(0xFFE8E8ED), onSecondaryContainer = Color(0xFF1D1D1F),
+    tertiary = Color(0xFF0071E3), onTertiary = Color.White, tertiaryContainer = Color(0xFFDCEEFF), onTertiaryContainer = Color(0xFF003A75),
+    background = Color(0xFFF5F5F7), onBackground = Color(0xFF1D1D1F), surface = Color(0xFFF5F5F7), onSurface = Color(0xFF1D1D1F),
+    surfaceVariant = Color(0xFFE8E8ED), onSurfaceVariant = Color(0xFF6E6E73), surfaceTint = Color(0xFFE31B23),
+    inverseSurface = Color(0xFF1D1D1F), inverseOnSurface = Color.White, error = Color(0xFFD70015), onError = Color.White,
+    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002), outline = Color(0xFF86868B), outlineVariant = Color(0xFFD2D2D7),
+    surfaceBright = Color.White, surfaceContainer = Color(0xFFF0F0F3), surfaceContainerHigh = Color(0xFFE8E8ED),
+    surfaceContainerHighest = Color(0xFFDEDEE3), surfaceContainerLow = Color(0xFFFAFAFC), surfaceContainerLowest = Color.White, surfaceDim = Color(0xFFE3E3E8),
+)
+private val MjDark = darkColorScheme(
+    primary = Color(0xFFFF453A), onPrimary = Color.White, primaryContainer = Color(0xFF7A0007), onPrimaryContainer = Color(0xFFFFE3E4),
+    secondary = Color(0xFFF5F5F7), onSecondary = Color(0xFF1D1D1F), secondaryContainer = Color(0xFF2C2C2E), onSecondaryContainer = Color.White,
+    tertiary = Color(0xFF0A84FF), onTertiary = Color.White, tertiaryContainer = Color(0xFF003A75), onTertiaryContainer = Color(0xFFDCEEFF),
+    background = Color(0xFF000000), onBackground = Color.White, surface = Color(0xFF000000), onSurface = Color.White,
+    surfaceVariant = Color(0xFF1C1C1E), onSurfaceVariant = Color(0xFFAEAEB2), surfaceTint = Color(0xFFFF453A),
+    inverseSurface = Color.White, inverseOnSurface = Color(0xFF1D1D1F), error = Color(0xFFFF6961), onError = Color(0xFF410002),
+    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6), outline = Color(0xFF8E8E93), outlineVariant = Color(0xFF38383A),
+    surfaceBright = Color(0xFF2C2C2E), surfaceContainer = Color(0xFF1C1C1E), surfaceContainerHigh = Color(0xFF2C2C2E),
+    surfaceContainerHighest = Color(0xFF3A3A3C), surfaceContainerLow = Color(0xFF121212), surfaceContainerLowest = Color.Black, surfaceDim = Color.Black,
+)
+private val Mj = Palette("mj", "MJ", MjLight, MjDark,
+    MjDark.copy(background = Color(0xFF141416), surface = Color(0xFF141416), surfaceDim = Color(0xFF141416)),
+    MjDark.copy(background = Color.Black, surface = Color.Black, surfaceDim = Color.Black),
+)
+
+val PALETTES = listOf(Mj, Ocean, Forest, Sunset, Rose, Mono, Grape, Mint, Ember, Amber, Cyber, Midnight, Lime, Cocoa)

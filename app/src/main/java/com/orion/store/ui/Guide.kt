@@ -45,7 +45,7 @@ class Feature(val icon: ImageVector, @StringRes val title: Int, @StringRes val b
 
 private class Chapter(val id: String, @StringRes val title: Int, @StringRes val blurb: Int, val icon: ImageVector, val color: Color, val shape: RoundedPolygon, val features: List<Feature>)
 
-/** Every feature with its chapter, in reading order: Orion AI answers "how do I..." from this and can open the right screen. */
+/** Every feature with its chapter, in reading order: MJ AI answers "how do I..." from this and can open the right screen. */
 val GUIDE: List<Pair<Int, Feature>> by lazy { CHAPTERS.flatMap { c -> c.features.map { c.title to it } } }
 
 private fun settings(page: String): MainViewModel.() -> Unit = { openSettings(page) }

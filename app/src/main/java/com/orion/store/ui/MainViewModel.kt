@@ -3033,7 +3033,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Routes shared links from Android's share sheet to a matching app page or Orbit's Add flow. */
     fun handleSharedText(raw: String) {
-        val url = Regex("""(?:https?://|orionstore://|obtainium://)\S+""", RegexOption.IGNORE_CASE)
+        val url = Regex("""(?:https?://|mjstore://|orionstore://|obtainium://)\S+""", RegexOption.IGNORE_CASE)
             .find(raw.trim())?.value?.trimEnd('.', ',', ';', '!', '?', ')', '>', ']') ?: run {
                 toast(ctx.getString(R.string.vm_shared_link_not_recognized)); return
             }

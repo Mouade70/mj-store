@@ -213,7 +213,7 @@ fun OrbitTab(vm: MainViewModel, padding: PaddingValues) {
         val isMetrolist = "metrolist" in msg.lowercase()
         val localizedMetrolist = stringResource(R.string.orbit_refused_metrolist)
         val shownMsg = if (!isMetrolist) msg
-            else msg.replace("Orion does not want Metrolist to be added on Orion.", localizedMetrolist)
+            else msg.replace("MJ Store does not want Metrolist to be added on MJ Store.", localizedMetrolist)
         AlertDialog(
             onDismissRequest = { vm.orbitRefusal = null },
             icon = { Icon(Sym.WarningAmber, null) },
@@ -270,8 +270,8 @@ internal fun OrbitTokenSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                     trailingIcon = { IconButton({ show = !show }) { Icon(if (show) Sym.VisibilityOff else Sym.Visibility, if (show) stringResource(R.string.common_hide) else stringResource(R.string.common_show)) } })
                 TextButton({ vm.tracker.open(link) }) { Icon(Sym.OpenInNew, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(linkLabel) }
             }
-            Field("GitHub", gh, "ghp_ or github_pat_", stringResource(R.string.orbit_github_token_help), "https://github.com/settings/tokens/new?description=Orion%20Orbit&scopes=public_repo", stringResource(R.string.orbit_create_github_token), { gh = it })
-            Field("GitLab", gl, "glpat-", stringResource(R.string.orbit_gitlab_token_help), "https://gitlab.com/-/user_settings/personal_access_tokens?name=Orion%20Orbit&scopes=read_api", stringResource(R.string.orbit_create_gitlab_token), { gl = it })
+            Field("GitHub", gh, "ghp_ or github_pat_", stringResource(R.string.orbit_github_token_help), "https://github.com/settings/tokens/new?description=MJ%20Store%20Orbit&scopes=public_repo", stringResource(R.string.orbit_create_github_token), { gh = it })
+            Field("GitLab", gl, "glpat-", stringResource(R.string.orbit_gitlab_token_help), "https://gitlab.com/-/user_settings/personal_access_tokens?name=MJ%20Store%20Orbit&scopes=read_api", stringResource(R.string.orbit_create_gitlab_token), { gl = it })
             Field("Codeberg", cb, stringResource(R.string.orbit_paste_the_token), stringResource(R.string.orbit_codeberg_token_help), "https://codeberg.org/user/settings/applications", stringResource(R.string.orbit_create_codeberg_token), { cb = it })
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = cs.outlineVariant)
             Text(stringResource(R.string.orbit_repo_tokens_title), style = MaterialTheme.typography.titleMedium)
