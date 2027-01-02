@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="MJ Store">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#111113"/>
+      <stop offset="1" stop-color="#2b1113"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="360" fill="url(#bg)"/>
+  <rect x="72" y="72" width="216" height="216" rx="52" fill="#000"/>
+  <path d="M116 238V132l42 42 42-42v82c0 18 12 28 27 28" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M158 238l22-18v-58l-22 18z" fill="#e31b23"/>
+  <path d="M150 126c0-24 14-38 32-38s32 14 32 38" fill="none" stroke="#fff" stroke-width="16"/>
+  <text x="344" y="150" font-family="Inter, Arial, sans-serif" font-size="76" font-weight="800" fill="#fff">MJ Store</text>
+  <text x="348" y="206" font-family="Inter, Arial, sans-serif" font-size="30" fill="#d8d8dc">Open-source apps. Editorial discovery. Fast downloads.</text>
+  <rect x="348" y="238" width="54" height="6" rx="3" fill="#e31b23"/>
+  <text x="420" y="252" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#fff">Android · GPL-3.0 · by MJ</text>
+</svg>
