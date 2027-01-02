@@ -1,3 +1,31 @@
+## 5.3.0
+
+- Compact editorial masthead: status-bar inset read once in the root and
+  capped, Today/Detail headers no longer stack insets or reserve a phantom
+  bar; warm paper canvas, red-rule section headers, accent hero band with
+  index numeral, Detail hero card with stats, red selected tab/chips
+- Download percent fixed at the root: segment aggregation can no longer
+  double-count past the file size, unknown totals no longer report -1,
+  and the GET pill no longer multiplies a 0-100 percent by 100 ("5000%").
+  All percent math lives in DownloadProgress, clamped 0-100, with tests
+- Scroll perf: press feedback read in the draw phase, no per-row
+  animations/shimmers/shadows/animateItem, hero pager offset deferred to
+  graphicsLayer, quantized masthead collapse, smaller artwork/screenshot
+  decode sizes, derived pill state, stable list keys
+- Catalog sources are signature-verified: every F-Droid-format repo index
+  must come with a signed `entry.jar` matching the pinned repo fingerprint
+  and index bytes matching the SHA-256 pin inside it, or the source fails
+  closed (cached apps stay visible). No unsigned fallback
+- ABI-aware build selection for per-architecture repos: KDE and SimpleX
+  are now safe to enable — only builds matching your phone's architecture
+  and Android version are offered, newest version first
+- OTA asset matching by whole architecture token (an x86 phone is never
+  offered the x86_64 APK), universal fallback, and older matching release
+  wins when the newest has no build for your architecture
+- Prism download contract tests (local server: resume, cancel, stall and
+  failure fallback) and a reproducible `.so` build script with pinned
+  source/toolchain and a hash manifest (docs/PRISM_REPRODUCIBLE_BUILD.md)
+
 ## 5.2.0
 
 - Real Prism core: `libprism_mobile.so` (Prism's Rust download engine, MIT)

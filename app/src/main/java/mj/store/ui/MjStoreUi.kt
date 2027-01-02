@@ -3,21 +3,12 @@ package mj.store.ui
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,8 +34,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
@@ -145,12 +136,14 @@ fun Modifier.pressScale(
     onClick: () -> Unit,
 ): Modifier {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        if (pressed) 0.965f else 1f,
-        spring(stiffness = 520f, dampingRatio = 0.78f), label = "press",
-    )
-    return this.graphicsLayer { scaleX = scale; scaleY = scale }
+    val pressed = interaction.collectIsPressedAsState()
+    // v5.3 perf: pressed is read inside graphicsLayer (draw phase), so a
+    // press never recomposes the row and no animateFloatAsState/spring is
+    // allocated per list item (hundreds of them while scrolling).
+    return this.graphicsLayer {
+        val scale = if (pressed.value) 0.965f else 1f
+        scaleX = scale; scaleY = scale
+    }
         .semantics(mergeDescendants = label != null) {
             this.role = role
             if (label != null) contentDescription = label
@@ -168,12 +161,12 @@ fun <T> LazyListScope.mjGridItems(
     cell: @Composable (T) -> Unit,
 ) {
     if (columns <= 1) {
-        items(items, key = { key(it) }) { Box(Modifier.animateItem()) { cell(it) } }
+        items(items, key = { key(it) }) { cell(it) }
         return
     }
     items(items.chunked(columns), key = { key(it.first()) }) { row ->
         Row(
-            Modifier.animateItem().fillMaxWidth()
+            Modifier.fillMaxWidth()
                 .padding(horizontal = Mj.Margin),
             horizontalArrangement = Arrangement.spacedBy(Mj.Space16),
         ) {
@@ -203,11 +196,17 @@ fun MjRoot(vm: MainViewModel) {
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val density = LocalDensity.current
         val bottomInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+        val topInset = with(density) {
+            WindowInsets.statusBars.getTop(density).toDp()
+        }
+        val badgeCount by remember {
+            derivedStateOf { vm.libraryUpdates.size + if (vm.otaRelease != null) 1 else 0 }
+        }
         val otaVisible = vm.otaRelease != null && !(vm.otaDismissed && vm.otaStatus == "available")
         // Adaptive shell: window width picks compact bottom bar vs
         // medium/expanded navigation rail + centered max-width content.
         BoxWithConstraints(Modifier.fillMaxSize().background(c.canvas)) {
-            val layout = MjLayout.forWidth(maxWidth, bottomInset, otaVisible)
+            val layout = MjLayout.forWidth(maxWidth, bottomInset, otaVisible, topInset)
             androidx.compose.runtime.CompositionLocalProvider(LocalMjLayout provides layout) {
                 Box(Modifier.fillMaxSize()) {
                     AnimatedContent(
@@ -235,25 +234,26 @@ fun MjRoot(vm: MainViewModel) {
                                 MjTabContent(vm, tab, rtl) { detail = it }
                                 // Scrim: content fades into the canvas before
                                 // the floating bar, never readable behind it.
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                                    Box(
-                                        Modifier.fillMaxWidth().height(layout.bottomPadding + Mj.Space40)
-                                            .background(Brush.verticalGradient(
-                                                listOf(Color.Transparent, c.canvas.copy(alpha = .94f))))
-                                    )
-                                }
+                                // Scrim sized to the chrome only (was a full-screen
+                                // transparent layer repainted over scrolling content).
+                                Box(
+                                    Modifier.align(Alignment.BottomCenter)
+                                        .fillMaxWidth().height(layout.bottomPadding + Mj.Space24)
+                                        .background(Brush.verticalGradient(
+                                            listOf(Color.Transparent, c.canvas.copy(alpha = .94f))))
+                                )
                                 Column(
                                     Modifier.fillMaxSize().navigationBarsPadding(),
                                     verticalArrangement = Arrangement.Bottom,
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     MjOtaBanner(vm)
-                                    GlassTabBar(tab, vm.libraryUpdates.size + if (vm.otaRelease != null) 1 else 0) { tab = it }
+                                    GlassTabBar(tab, badgeCount) { tab = it }
                                 }
                             }
                         } else {
                             Row(Modifier.fillMaxSize()) {
-                                MjNavigationRail(tab, vm.libraryUpdates.size + if (vm.otaRelease != null) 1 else 0) { tab = it }
+                                MjNavigationRail(tab, badgeCount) { tab = it }
                                 Box(Modifier.weight(1f).fillMaxSize()) {
                                     MjCenteredContent(layout) {
                                         MjTabContent(vm, tab, rtl) { detail = it }
@@ -331,7 +331,7 @@ fun MjOtaBanner(vm: MainViewModel) {
     val c = LocalMj.current
     val busy = vm.otaStatus in setOf("downloading", "verifying", "installing", "checking")
     val label = when (vm.otaStatus) {
-        "downloading" -> "Downloading ${vm.otaProgress}%"
+        "downloading" -> "Downloading ${com.orion.store.platform.DownloadProgress.clampPercent(vm.otaProgress)}%"
         "verifying" -> "Verifying…"
         "installing" -> "Installing…"
         "ready" -> "Install"
@@ -388,7 +388,7 @@ fun MjOtaBanner(vm: MainViewModel) {
         if (vm.otaStatus == "downloading") {
             Spacer(Modifier.height(Mj.Space8))
             Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(Mj.RadiusPill)).background(c.cardAlt)) {
-                Box(Modifier.fillMaxWidth(vm.otaProgress / 100f).height(5.dp)
+                Box(Modifier.fillMaxWidth(com.orion.store.platform.DownloadProgress.fraction(vm.otaProgress.toFloat())).height(5.dp)
                     .clip(RoundedCornerShape(Mj.RadiusPill)).background(Mj.Blue))
             }
         }
@@ -424,8 +424,9 @@ private fun MjNavigationRail(tab: MjTab, updateCount: Int, onTab: (MjTab) -> Uni
         Modifier.width(Mj.RailWidth).fillMaxSize()
             .background(c.glass)
             .border(0.5.dp, c.glassBorder)
-            .statusBarsPadding().navigationBarsPadding()
-            .padding(horizontal = Mj.Space8, vertical = Mj.Space16),
+            .navigationBarsPadding()
+            .padding(horizontal = Mj.Space8)
+            .padding(top = LocalMjLayout.current.topPadding + Mj.Space16, bottom = Mj.Space16),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Mj.Space4),
     ) {
@@ -450,10 +451,8 @@ private fun MjNavItem(
     modifier: Modifier = Modifier, onClick: () -> Unit,
 ) {
     val c = LocalMj.current
-    val bg by animateColorAsState(if (selected) c.pillBg else Color.Transparent, label = "pill")
-    val fg = if (selected) (if (c.dark) Color.Black else Color.White) else c.secondary
-    val tabScale by animateFloatAsState(if (selected) 1.08f else 1f,
-        spring(stiffness = 420f, dampingRatio = 0.72f), label = "tabScale")
+    val bg = if (selected) c.pillBg else Color.Transparent
+    val fg = if (selected) Color.White else c.secondary
     val badge = if (t == MjTab.LIBRARY && updateCount > 0) updateCount else 0
     Box(
         modifier.clip(RoundedCornerShape(26.dp)).background(bg)
@@ -465,9 +464,7 @@ private fun MjNavItem(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box {
-                Icon(t.icon, null, tint = fg,
-                    modifier = Modifier.size(Mj.IconSize)
-                        .graphicsLayer { scaleX = tabScale; scaleY = tabScale })
+                Icon(t.icon, null, tint = fg, modifier = Modifier.size(Mj.IconSize))
                 if (badge > 0) {
                     Box(
                         Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp)
@@ -488,13 +485,13 @@ private fun MjNavItem(
 /**
  * Canonical icon decode size for a display size. Bucketing (instead of size*3 per call site)
  * means the same app reuses one memory/disk entry across rows, cards and hero, and matches
- * the catalog warm-up in MainViewModel (192) — no duplicate downloads, no blank re-decode
- * when navigating. Detail (104dp) gets the larger bucket so it never upscales a row icon.
+ * the catalog warm-up in MainViewModel (160) — no duplicate downloads, no blank re-decode
+ * when navigating. Detail (88dp) gets the larger bucket so it never upscales a row icon.
  */
 internal fun artworkPx(size: androidx.compose.ui.unit.Dp): Int = when {
-    size.value <= 64f -> 192
-    size.value <= 80f -> 256
-    else -> 384
+    size.value <= 56f -> 160   // rows/cards: ~2.8x on xxhdpi, shared cache entry
+    size.value <= 80f -> 192   // hero
+    else -> 320                // detail 104dp (was 384: 44% more pixels to decode)
 }
 
 /** Deterministic, purple-free tint per app name: same placeholder colour on every surface. */
@@ -512,7 +509,10 @@ private fun artworkTint(name: String): Color {
  * empty tile; removed once the official icon succeeds (stops the animation too).
  */
 @Composable
-fun MjArtworkPlaceholder(name: String, fontSize: androidx.compose.ui.unit.TextUnit, shimmer: Boolean) {
+fun MjArtworkPlaceholder(name: String, fontSize: androidx.compose.ui.unit.TextUnit, shimmer: Boolean = false) {
+    // v5.3 perf: static tinted initial only. The old per-icon infinite
+    // shimmer ran one animation per loading artwork (dozens on Today) and
+    // kept the render thread busy for the whole scroll.
     val c = LocalMj.current
     val tint = artworkTint(name)
     Box(
@@ -520,23 +520,6 @@ fun MjArtworkPlaceholder(name: String, fontSize: androidx.compose.ui.unit.TextUn
             .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.22f), c.cardAlt))),
         contentAlignment = Alignment.Center,
     ) {
-        if (shimmer) {
-            val transition = rememberInfiniteTransition(label = "artShimmer")
-            val x by transition.animateFloat(
-                -1f, 2f,
-                infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
-                label = "artShimmerX",
-            )
-            Box(
-                Modifier.fillMaxWidth(0.55f).fillMaxHeight()
-                    .offset(x = (x * 72f).dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color.Transparent, Color.White.copy(alpha = 0.35f), Color.Transparent),
-                        ),
-                    ),
-            )
-        }
         Text(
             name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?",
             color = c.secondary, fontWeight = FontWeight.Bold, fontSize = fontSize,
@@ -591,31 +574,46 @@ fun AppArtwork(
 fun GetPill(vm: MainViewModel, app: AppItem, compact: Boolean = false) {
     val c = LocalMj.current
     val ctx = LocalContext.current
-    val pkg = normalizePackageName(app.packageName)
-    val installed = app.id in vm.s.installedVersions || (pkg.isNotEmpty() && pkg in vm.installedPackagesMap)
-    val hasUpdate = vm.libraryUpdates.any { it.id == app.id }
-    val progress = vm.dlProgress[app.id] ?: vm.d.downloadProgress[app.id]
-    val downloading = app.id in vm.d.activeDownloads || progress != null
+    val pkg = remember(app.packageName) { normalizePackageName(app.packageName) }
+    // derivedStateOf: vm.d/vm.s change for unrelated reasons (catalog tick,
+    // favorites, other downloads); only a change in THIS pill's state may
+    // recompose it. Progress is a 0..100 percent, never a fraction (v5.3:
+    // the old label multiplied it by 100 again -> "5000%").
+    val state by remember(app.id, pkg) {
+        derivedStateOf {
+            val progress = vm.dlProgress[app.id] ?: vm.d.downloadProgress[app.id]
+            PillState(
+                installed = app.id in vm.s.installedVersions ||
+                    (pkg.isNotEmpty() && pkg in vm.installedPackagesMap),
+                hasUpdate = vm.libraryUpdates.any { it.id == app.id },
+                percent = progress?.let {
+                    com.orion.store.platform.DownloadProgress.clampPercent(it)
+                },
+                downloading = app.id in vm.d.activeDownloads || progress != null,
+            )
+        }
+    }
     val label = when {
-        downloading -> "${((progress ?: 0f) * 100).toInt()}%"
-        hasUpdate -> "UPDATE"
-        installed -> "OPEN"
+        state.downloading -> "${(state.percent ?: 0f).toInt()}%"
+        state.hasUpdate -> "UPDATE"
+        state.installed -> "OPEN"
         else -> "GET"
     }
     val actionLabel = when {
-        downloading -> "Cancel download of ${app.name}, $label downloaded"
-        hasUpdate -> "Update ${app.name}"
-        installed -> "Open ${app.name}"
+        state.downloading -> "Cancel download of ${app.name}, $label downloaded"
+        state.hasUpdate -> "Update ${app.name}"
+        state.installed -> "Open ${app.name}"
         else -> "Get ${app.name}"
     }
-    val animatedProgress by animateFloatAsState(progress ?: 0f, tween(280), label = "dl")
-    // 48dp hit area around the 32dp visual pill.
+    // 48dp hit area around the 32dp visual pill. No animateContentSize /
+    // animateFloatAsState: every row carried both, so scrolling allocated
+    // two animations per pill; the fill now tracks the 2x/s progress tick.
     Box(
         Modifier.height(Mj.TouchTarget)
             .pressScale(label = actionLabel) {
                 when {
-                    downloading -> vm.cancelDownload(app.id)
-                    installed && !hasUpdate -> {
+                    state.downloading -> vm.cancelDownload(app.id)
+                    state.installed && !state.hasUpdate -> {
                         val launch = pkg.takeIf { it.isNotEmpty() }
                             ?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
                         if (launch != null) ctx.startActivity(launch) else vm.download(app)
@@ -627,24 +625,30 @@ fun GetPill(vm: MainViewModel, app: AppItem, compact: Boolean = false) {
     ) {
         Box(
             Modifier.height(Mj.GetHeight).clip(CircleShape)
-                .background(if (hasUpdate || downloading) Mj.Red else c.getBg)
-                .animateContentSize(spring(stiffness = 420f, dampingRatio = 0.85f))
+                .background(if (state.hasUpdate || state.downloading) Mj.Red else c.getBg)
                 .padding(horizontal = if (compact) Mj.Space16 else 22.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (downloading) {
+            if (state.downloading) {
+                val fraction = com.orion.store.platform.DownloadProgress
+                    .fraction(state.percent ?: 0f)
                 Box(
                     Modifier.matchParentSize().graphicsLayer {
-                        scaleX = animatedProgress.coerceIn(0f, 1f)
+                        scaleX = fraction
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                     }.background(Color.White.copy(alpha = 0.28f)),
                 )
             }
-            Text(label, color = if (hasUpdate || downloading) Color.White else c.getInk,
+            Text(label, color = if (state.hasUpdate || state.downloading) Color.White else c.getInk,
                 fontSize = Mj.TextBody, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
         }
     }
 }
+
+private data class PillState(
+    val installed: Boolean, val hasUpdate: Boolean,
+    val percent: Float?, val downloading: Boolean,
+)
 
 @Composable
 fun RatingLine(app: AppItem, showCount: Boolean = true) {
@@ -681,34 +685,73 @@ fun formatCount(n: Long): String = when {
 
 @Composable
 fun SectionHeader(title: String, subtitle: String? = null) {
+    // v5.3 editorial: red rule + title on one baseline, subtitle trailing.
+    // One row instead of a two-line stack -> sections start higher.
     val c = LocalMj.current
-    Column(
-        Modifier.padding(horizontal = Mj.Margin)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Mj.Margin)
             .padding(top = Mj.Space24, bottom = Mj.Space12)
             .semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = c.ink, fontSize = Mj.TextSection, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
-        if (subtitle != null) Text(subtitle, color = c.secondary, fontSize = Mj.TextBody)
+        Box(Modifier.width(4.dp).height(22.dp).clip(RoundedCornerShape(2.dp)).background(Mj.Red))
+        Spacer(Modifier.width(Mj.Space12))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, color = c.secondary, fontSize = Mj.TextCaption,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
+/**
+ * Compact editorial masthead (v5.3): one row — MJ mark, title, kicker
+ * trailing — padded by the root's capped top inset only. Replaces the
+ * statusBarsPadding + kicker-line + 28sp title stack that pushed Today
+ * content ~95dp down before the hero.
+ */
 @Composable
 fun LargeTitle(title: String, kicker: String? = null, collapse: Float = 0f, trailing: @Composable (() -> Unit)? = null) {
     val c = LocalMj.current
+    val layout = LocalMjLayout.current
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding()
-            .padding(horizontal = Mj.Margin).padding(top = Mj.Space12, bottom = Mj.Space8),
-        verticalAlignment = Alignment.Bottom,
+        Modifier.fillMaxWidth()
+            .padding(horizontal = Mj.Margin)
+            .padding(top = layout.topPadding + Mj.Space8, bottom = Mj.Space8),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }) {
-            if (kicker != null) Text(kicker.uppercase(), color = c.secondary, fontSize = Mj.TextFootnote, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-            // 28sp large title collapsing to the 22sp section size on scroll.
-            Text(title, color = c.ink,
-                fontSize = (Mj.TextTitle.value - 6f * collapse.coerceIn(0f, 1f)).sp,
-                fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, maxLines = 1)
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Mj.Red)
+                .clearAndSetSemantics { contentDescription = "MJ Store" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("MJ", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
+        Spacer(Modifier.width(Mj.Space12))
+        Text(title, color = c.ink,
+            fontSize = (Mj.TextTitle.value - 4f * collapse.coerceIn(0f, 1f)).sp,
+            fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, maxLines = 1,
+            modifier = Modifier.weight(1f).semantics { heading() })
+        if (kicker != null) Text(
+            kicker.uppercase(), color = c.secondary, fontSize = Mj.TextFootnote,
+            fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            textAlign = TextAlign.End,
+        )
         trailing?.invoke()
     }
+}
+
+/** Quantized collapse: recomposes the masthead ~10x per collapse, not per pixel. */
+@Composable
+fun rememberCollapse(listState: androidx.compose.foundation.lazy.LazyListState): Float {
+    val collapse by remember(listState) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 14).coerceIn(0, 10) / 10f
+        }
+    }
+    return collapse
 }
 
 @Composable
@@ -724,8 +767,8 @@ fun ChartRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (rank != null) {
-            Text("$rank", color = c.ink, fontSize = Mj.TextSubhead, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.width(30.dp), textAlign = TextAlign.Start)
+            Text("$rank", color = Mj.Red, fontSize = Mj.TextSubhead, fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(28.dp), textAlign = TextAlign.Start)
         }
         AppArtwork(app, Mj.ArtSize, decorative = true)
         Spacer(Modifier.width(Mj.Space12))
@@ -770,7 +813,8 @@ private fun CatalogStatePlatform(
         apps.isNotEmpty() -> content(apps)
         vm.loading -> MjLoadingState()
         else -> Column(
-            Modifier.fillMaxSize().statusBarsPadding().padding(Mj.Space32),
+            Modifier.fillMaxSize().padding(Mj.Space32)
+                .padding(top = LocalMjLayout.current.topPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

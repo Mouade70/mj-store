@@ -1,6 +1,5 @@
 package mj.store.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -95,7 +94,7 @@ private fun FilterChip(
     label: String, selected: Boolean, role: Role = Role.Checkbox, onClick: () -> Unit,
 ) {
     val c = LocalMj.current
-    val bg by animateColorAsState(if (selected) c.pillBg else c.chipBg, label = "fchip")
+    val bg = if (selected) c.pillBg else c.chipBg
     Box(
         Modifier.height(Mj.TouchTarget)
             .pressScale(label = label, role = role, selected = selected, onClick = onClick),
@@ -107,7 +106,7 @@ private fun FilterChip(
         ) {
             Text(
                 label, fontSize = Mj.TextCaption, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                color = if (selected) (if (c.dark) Color.Black else Color.White) else c.ink,
+                color = if (selected) Color.White else c.ink,
             )
         }
     }

@@ -192,5 +192,113 @@ class MjSourcesTest {
         assertEquals("https://apt.izzysoft.de/fdroid/repo/index-v2.json", MjSources.IZZY.indexUrl)
         assertEquals(MjSources.IZZY, MjSources.byId("izzy"))
         assertNull(MjSources.byId("fdroid"))
+        // v5.3: every source carries its pinned signing fingerprint.
+        assertEquals(
+            "B7C2EEFD8DAC7806AF67DFCD92EB18126BC08312A7F2D6F3862E46013C7A6135",
+            MjSources.GUARDIAN.fingerprintSha256,
+        )
+        assertTrue(MjSources.ALL.all { it.fingerprintSha256.matches(Regex("[0-9A-F]{64}")) })
+        assertEquals(
+            "https://guardianproject.info/fdroid/repo/entry.jar",
+            MjSources.GUARDIAN.entryJarUrl,
+        )
+    }
+
+    // ------------------------------------------------ ABI-aware selection
+
+    /**
+     * KDE/SimpleX shape: one version split per ABI with ABI-offset
+     * versionCodes (arm64 highest), plus an older release whose arm64 split
+     * out-codes the newer release's v7 split, plus an arm64-only app.
+     */
+    private val splitIndex = """
+    {"packages":{
+      "org.kde.example":{
+        "metadata":{"name":{"en-US":"KDE Example"}},
+        "versions":{
+          "a":{"added":1735689600000,"file":{"name":"/kde_24083.apk","size":300},
+               "manifest":{"versionName":"24.8","versionCode":24083,"nativecode":["arm64-v8a"]}},
+          "b":{"added":1740000000000,"file":{"name":"/kde_24123.apk","size":310},
+               "manifest":{"versionName":"24.12","versionCode":24123,"nativecode":["arm64-v8a"]}},
+          "c":{"added":1740000000000,"file":{"name":"/kde_24122.apk","size":290},
+               "manifest":{"versionName":"24.12","versionCode":24122,"nativecode":["armeabi-v7a"]}},
+          "d":{"added":1740000000000,"file":{"name":"/kde_24124.apk","size":330},
+               "manifest":{"versionName":"24.12","versionCode":24124,"nativecode":["x86_64"]}},
+          "e":{"added":1740000000000,"file":{"name":"/kde_24121.apk","size":280},
+               "manifest":{"versionName":"24.12","versionCode":24121,"nativecode":["x86"]}}
+        }},
+      "chat.simplex.example":{
+        "metadata":{"name":{"en-US":"SimpleX Example"}},
+        "versions":{
+          "a":{"added":1740000000000,"file":{"name":"/simplex_arm64.apk","size":100},
+               "manifest":{"versionName":"6.3","versionCode":6303,"nativecode":["arm64-v8a"],
+                           "usesSdk":{"minSdkVersion":26,"targetSdkVersion":35}}},
+          "b":{"added":1740000000000,"file":{"name":"/simplex_v7.apk","size":90},
+               "manifest":{"versionName":"6.3","versionCode":6302,"nativecode":["armeabi-v7a"],
+                           "usesSdk":{"minSdkVersion":26,"targetSdkVersion":35}}}
+        }},
+      "org.example.universal":{
+        "metadata":{"name":{"en-US":"Universal"}},
+        "versions":{
+          "a":{"added":1740000000000,"file":{"name":"/uni_10.apk","size":50},
+               "manifest":{"versionName":"1.0","versionCode":10}}
+        }}
+    }}
+    """.trimIndent()
+
+    private fun splitApps(abis: List<String>, sdk: Int = 35) =
+        MjSources.parseIndex(splitIndex, MjExtraSources.KDE.source, abis, sdk)
+            .associateBy { it.packageName }
+
+    @Test fun arm64DeviceGetsArm64SplitOfNewestVersion() {
+        val apps = splitApps(listOf("arm64-v8a", "armeabi-v7a", "armeabi"))
+        val kde = apps["org.kde.example"]!!
+        assertEquals("24.12", kde.version)
+        assertTrue(kde.downloadUrl.endsWith("/kde_24123.apk"))
+        // Variants: compatible builds of 24.12 only, best (arm64) first.
+        assertEquals(
+            listOf("kde_24123.apk", "kde_24122.apk"),
+            kde.variants.map { it.name },
+        )
+        assertTrue(apps["chat.simplex.example"]!!.downloadUrl.endsWith("/simplex_arm64.apk"))
+        assertTrue(apps["org.example.universal"]!!.downloadUrl.endsWith("/uni_10.apk"))
+    }
+
+    @Test fun v7DeviceNeverGetsArm64Split() {
+        val apps = splitApps(listOf("armeabi-v7a", "armeabi"))
+        val kde = apps["org.kde.example"]!!
+        // Newest versionName wins over the older arm64 split's higher code,
+        // and within 24.12 only the v7 build is installable here.
+        assertEquals("24.12", kde.version)
+        assertTrue(kde.downloadUrl.endsWith("/kde_24122.apk"))
+        assertEquals(listOf("kde_24122.apk"), kde.variants.map { it.name })
+        assertTrue(apps["chat.simplex.example"]!!.downloadUrl.endsWith("/simplex_v7.apk"))
+    }
+
+    @Test fun x86DevicesGetTheirExactSplit() {
+        val x64 = splitApps(listOf("x86_64", "x86"))
+        assertTrue(x64["org.kde.example"]!!.downloadUrl.endsWith("/kde_24124.apk"))
+        // No x86 build of SimpleX: the app is not offered at all, rather than
+        // offering an ARM APK that fails at install time.
+        assertNull(x64["chat.simplex.example"])
+        val x86 = splitApps(listOf("x86"))
+        assertTrue(x86["org.kde.example"]!!.downloadUrl.endsWith("/kde_24121.apk"))
+    }
+
+    @Test fun minSdkFiltersNewerBuilds() {
+        // SimpleX splits need API 26; an API 24 phone gets no SimpleX, but the
+        // universal app (no minSdk declared) still shows.
+        val apps = splitApps(listOf("arm64-v8a"), sdk = 24)
+        assertNull(apps["chat.simplex.example"])
+        assertTrue(apps.containsKey("org.example.universal"))
+        assertTrue(apps.containsKey("org.kde.example"))
+    }
+
+    @Test fun unknownDeviceKeepsLegacySelection() {
+        // Empty ABIs (legacy caller): no filtering, newest version, highest code.
+        val apps = MjSources.parseIndex(splitIndex, MjExtraSources.KDE.source)
+            .associateBy { it.packageName }
+        assertTrue(apps["org.kde.example"]!!.downloadUrl.endsWith("/kde_24124.apk"))
+        assertEquals("24.12", apps["org.kde.example"]!!.version)
     }
 }

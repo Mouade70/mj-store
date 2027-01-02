@@ -66,21 +66,46 @@ object MjOta {
             val assets = o["assets"] as? JsonArray ?: continue
             // Split APKs (5.2.0+): pick the asset for this device's ABI, in the
             // device's own preference order; an untagged (universal) asset is the
-            // fallback. With no ABI info (old callers/tests) the first asset wins,
-            // as before. A release whose assets are all for other ABIs is skipped:
-            // offering it would only fail at install time.
+            // fallback. Matching is by whole ABI token, never substring: an
+            // x86-only device must not be offered the x86_64 asset just because
+            // "x86_64" contains "x86". With no ABI info (old callers that
+            // predate splits) the arm64-v8a asset wins wherever it sits in the
+            // list, then universal, then first — upload order no longer decides
+            // what a pre-5.2.0 install downloads. A release whose assets are
+            // all for other ABIs is skipped: offering it would only fail at
+            // install time (a matching older release can still win).
             val candidates = assets.mapNotNull { it as? JsonObject }.filter { ao ->
                 val name = (ao["name"] as? JsonPrimitive)?.content.orEmpty()
                 val url = (ao["browser_download_url"] as? JsonPrimitive)?.content.orEmpty()
                 name.endsWith(".apk", ignoreCase = true) && url.startsWith(DOWNLOAD_PREFIX)
             }
             fun assetName(ao: JsonObject) = (ao["name"] as? JsonPrimitive)?.content.orEmpty().lowercase()
+            // Whole-token ABI tags, longest first with matched spans blanked:
+            // "x86_64" must not also count as "x86" (underscore is a separator
+            // in asset names, and part of the x86_64 tag itself).
+            fun abiTags(ao: JsonObject): Set<String> {
+                var rest = assetName(ao).removeSuffix(".apk")
+                val found = mutableSetOf<String>()
+                for (tag in ABI_TAGS.sortedByDescending { it.length }) {
+                    val regex = Regex("(^|[-_.])" + Regex.escape(tag) + "(?=$|[-_.])")
+                    if (regex.containsMatchIn(rest)) {
+                        found += tag
+                        rest = regex.replace(rest) { it.groupValues[1] + "#".repeat(tag.length) }
+                    }
+                }
+                return found
+            }
+            fun hasAbiTag(ao: JsonObject, abi: String): Boolean = abi.lowercase() in abiTags(ao)
+            fun universal(ao: JsonObject) = ABI_TAGS.none { hasAbiTag(ao, it) }
             val chosen = when {
                 candidates.isEmpty() -> null
-                abis.isEmpty() -> candidates.first()
+                abis.isEmpty() ->
+                    candidates.firstOrNull { hasAbiTag(it, "arm64-v8a") }
+                        ?: candidates.firstOrNull(::universal)
+                        ?: candidates.first()
                 else -> abis.firstNotNullOfOrNull { abi ->
-                    candidates.firstOrNull { assetName(it).contains(abi.lowercase()) }
-                } ?: candidates.firstOrNull { ao -> ABI_TAGS.none { assetName(ao).contains(it) } }
+                    candidates.firstOrNull { hasAbiTag(it, abi) }
+                } ?: candidates.firstOrNull(::universal)
             } ?: continue
             run {
                 val ao = chosen
@@ -90,7 +115,8 @@ object MjOta {
                     apkUrl = astr("browser_download_url"),
                     fileName = "MJStore_$version.apk",
                     sizeBytes = (ao["size"] as? JsonPrimitive)?.longOrNull ?: 0L,
-                    sha256 = astr("digest").removePrefix("sha256:").takeIf { it.length == 64 },
+                    sha256 = astr("digest").removePrefix("sha256:").lowercase()
+                        .takeIf { it.matches(Regex("[0-9a-f]{64}")) },
                     notes = str("body"),
                     htmlUrl = str("html_url"),
                 )

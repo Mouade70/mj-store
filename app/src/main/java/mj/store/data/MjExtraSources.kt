@@ -12,23 +12,24 @@ import kotlinx.coroutines.coroutineScope
  * Wired in since v5: every entry has a Settings toggle (Catalog Sources), the
  * light single-project repos are on by default, and [mj.store.ui.MjExtraApps]
  * fetches the enabled ones next to [MjSources.ALL], merged de-duplicated by
- * package against the main catalog. The heavy F-Droid main index and the
- * per-ABI-split repos (KDE, SimpleX) stay off until the user opts in.
+ * package against the main catalog. The heavy F-Droid main index stays opt-in;
+ * KDE and SimpleX are opt-in too (SimpleX is a beta channel), but since v5.3
+ * enabling them is safe: build selection is ABI-aware and every index is
+ * signature-verified before parsing.
  *
  * Trust notes that apply to every entry, including the existing three in [MjSources]:
- * - [MjSources.fetch] reads `index-v2.json` over HTTPS but does **not** verify the
- *   signed `entry.jar` / `index-v2.json.asc` against the pinned repo fingerprint.
- *   The fingerprints below are recorded so that verification can be added; today the
- *   trust anchor is TLS to the project's own domain plus Android's APK signature
- *   checks at install/update time. F-Droid's own docs recommend verifying the signed
- *   index against the pinned signer before trusting it for security decisions.
+ * - Since v5.3 [MjSources.fetch] verifies the signed `entry.jar` against the
+ *   pinned fingerprint in [MjSource.fingerprintSha256] and the index bytes
+ *   against the SHA-256 pin inside it ([MjIndexVerifier]), failing closed.
+ *   Fingerprints below were taken from each project's own site (see
+ *   [MjSourceInfo.homepage]); a repo that rotates its key will fail visibly
+ *   in Settings health until the pin is updated here — that is the point.
  * - Per-app `license` / `antiFeatures` metadata exists in index-v2 but [MjSources]
  *   does not surface it yet; apps are not all under one licence just because the
  *   repository is official (e.g. Bitwarden's client is GPL-3.0, Molly is AGPL-3.0).
- * - Repositories that split one version into per-ABI APKs with different
- *   versionCodes (KDE, SimpleX) can make [MjSources.parseIndex] pick the highest
- *   versionCode build, which may target the wrong ABI. Those entries are marked
- *   `defaultOn = false` until ABI-aware build selection lands.
+ * - Per-ABI split repos (KDE, SimpleX): [MjSources.parseIndex] now filters by
+ *   device ABI + minSdk and picks by versionName before versionCode, so the
+ *   wrong-architecture build is never offered.
  */
 enum class MjIndexWeight {
     /** Single-project repo: index is small, safe to refresh with the catalog. */
@@ -40,8 +41,6 @@ enum class MjIndexWeight {
 
 data class MjSourceInfo(
     val source: MjSource,
-    /** SHA-256 fingerprint of the repository signing key, as published by the project. */
-    val fingerprintSha256: String,
     /** Project page where the repo URL + fingerprint were verified. */
     val homepage: String,
     /** One-line, user-facing description (settings subtitle candidate). */
@@ -53,7 +52,10 @@ data class MjSourceInfo(
     val defaultOn: Boolean,
     /** Caveat a maintainer must know before enabling; empty when none. */
     val note: String = "",
-)
+) {
+    /** SHA-256 fingerprint of the repository signing key, as published by the project. */
+    val fingerprintSha256: String get() = source.fingerprintSha256
+}
 
 object MjExtraSources {
 
@@ -67,8 +69,7 @@ object MjExtraSources {
      * badges/display only per F-Droid docs, not for fetching or verifying apps.
      */
     val FDROID = MjSourceInfo(
-        source = MjSource("fdroid", "F-Droid", "https://f-droid.org/repo/"),
-        fingerprintSha256 = "43238D512C1E5EB2D6569F4A3AFBF5523418B82E0A3ED1552770ABB9A9C9CCAB",
+        source = MjSource("fdroid", "F-Droid", "https://f-droid.org/repo/", "43238D512C1E5EB2D6569F4A3AFBF5523418B82E0A3ED1552770ABB9A9C9CCAB"),
         homepage = "https://f-droid.org/docs/All_our_APIs/",
         blurb = "Official F-Droid repository · thousands of free apps · very large index",
         approxApps = 5302,
@@ -79,8 +80,7 @@ object MjExtraSources {
 
     /** Official Bitwarden binaries; the F-Droid build has no Firebase push (manual sync). */
     val BITWARDEN = MjSourceInfo(
-        source = MjSource("bitwarden", "Bitwarden", "https://mobileapp.bitwarden.com/fdroid/repo/"),
-        fingerprintSha256 = "BC54EA6FD1CD5175BCCCC47C561C5726E1C3ED7E686B6DB4B18BAC843A3EFE6C",
+        source = MjSource("bitwarden", "Bitwarden", "https://mobileapp.bitwarden.com/fdroid/repo/", "BC54EA6FD1CD5175BCCCC47C561C5726E1C3ED7E686B6DB4B18BAC843A3EFE6C"),
         homepage = "https://mobileapp.bitwarden.com/fdroid/repo/index.html",
         blurb = "Bitwarden Password Manager · official build, no push sync",
         approxApps = 1,
@@ -90,8 +90,7 @@ object MjExtraSources {
 
     /** Official Briar + Briar Mailbox binaries built by the Briar developers. */
     val BRIAR = MjSourceInfo(
-        source = MjSource("briar", "Briar", "https://briarproject.org/fdroid/repo/"),
-        fingerprintSha256 = "1FB874BEE7276D28ECB2C9B06E8A122EC4BCB4008161436CE474C257CBF49BD6",
+        source = MjSource("briar", "Briar", "https://briarproject.org/fdroid/repo/", "1FB874BEE7276D28ECB2C9B06E8A122EC4BCB4008161436CE474C257CBF49BD6"),
         homepage = "https://briarproject.org/fdroid/repo/",
         blurb = "Briar messenger and Mailbox · official builds",
         approxApps = 2,
@@ -105,8 +104,7 @@ object MjExtraSources {
      * in place (uninstall/reinstall, with a data backup, is required to switch).
      */
     val NEWPIPE = MjSourceInfo(
-        source = MjSource("newpipe", "NewPipe", "https://archive.newpipe.net/fdroid/repo/"),
-        fingerprintSha256 = "E2402C78F9B97C6C89E97DB914A2751FDA1D02FE2039CC0897A462BDB57E7501",
+        source = MjSource("newpipe", "NewPipe", "https://archive.newpipe.net/fdroid/repo/", "E2402C78F9B97C6C89E97DB914A2751FDA1D02FE2039CC0897A462BDB57E7501"),
         homepage = "https://newpipe.net/FAQ/tutorials/install-add-fdroid-repo/",
         blurb = "NewPipe · faster updates direct from Team NewPipe",
         approxApps = 1,
@@ -121,8 +119,7 @@ object MjExtraSources {
      * be enabled, and the FOSS one matches MJ Store's free-software catalog.
      */
     val MOLLY = MjSourceInfo(
-        source = MjSource("molly", "Molly", "https://molly.im/fdroid/foss/fdroid/repo/"),
-        fingerprintSha256 = "5198DAEF37FC23C14D5EE32305B2AF45787BD7DF2034DE33AD302BDB3446DF74",
+        source = MjSource("molly", "Molly", "https://molly.im/fdroid/foss/fdroid/repo/", "5198DAEF37FC23C14D5EE32305B2AF45787BD7DF2034DE33AD302BDB3446DF74"),
         homepage = "https://molly.im/fdroid/foss/repo/",
         blurb = "Molly (FOSS) · hardened Signal fork",
         approxApps = 1,
@@ -132,14 +129,13 @@ object MjExtraSources {
 
     /** KDE's stable-release repo (Itinerary, NeoChat, Okular, …). Per-ABI split builds. */
     val KDE = MjSourceInfo(
-        source = MjSource("kde", "KDE", "https://cdn.kde.org/android/stable-releases/fdroid/repo/"),
-        fingerprintSha256 = "13784BA6C80FF4E2181E55C56F961EED5844CEA16870D3B38D58780B85E1158F",
+        source = MjSource("kde", "KDE", "https://cdn.kde.org/android/stable-releases/fdroid/repo/", "13784BA6C80FF4E2181E55C56F961EED5844CEA16870D3B38D58780B85E1158F"),
         homepage = "https://github.com/KDE/itinerary",
         blurb = "KDE apps · stable releases from KDE",
         approxApps = null,
         weight = MjIndexWeight.LIGHT,
         defaultOn = false,
-        note = "per-ABI split APKs with distinct versionCodes; needs ABI-aware build selection",
+        note = "per-ABI split APKs; ABI-aware selection since v5.3, opt-in",
     )
 
     /**
@@ -147,14 +143,13 @@ object MjExtraSources {
      * come from F-Droid main. Per-ABI splits apply here too. Opt-in only.
      */
     val SIMPLEX = MjSourceInfo(
-        source = MjSource("simplex", "SimpleX", "https://app.simplex.chat/fdroid/repo/"),
-        fingerprintSha256 = "9F358FF284D1F71656A2BFAF0E005DEAE6AA14143720E089F11FF2DDCFEB01BA",
+        source = MjSource("simplex", "SimpleX", "https://app.simplex.chat/fdroid/repo/", "9F358FF284D1F71656A2BFAF0E005DEAE6AA14143720E089F11FF2DDCFEB01BA"),
         homepage = "https://git.simplex.chat/simplex-chat/simplex-chat/src/commit/84fbff6148390f9418d31ecf3ed6efffa5cc365c/website/src/fdroid.html",
         blurb = "SimpleX Chat · developer beta builds",
         approxApps = 1,
         weight = MjIndexWeight.LIGHT,
         defaultOn = false,
-        note = "beta channel, per-ABI splits; stable SimpleX is in F-Droid main",
+        note = "beta channel (opt-in for that reason), per-ABI splits handled since v5.3; stable SimpleX is in F-Droid main",
     )
 
     val ALL: List<MjSourceInfo> = listOf(FDROID, BITWARDEN, BRIAR, NEWPIPE, MOLLY, KDE, SIMPLEX)
@@ -181,7 +176,8 @@ object MjExtraSources {
         MjSources.IZZY, FDROID.source,
     )
 
-    /** Default enabled set for a fresh install: light repos on, heavy/per-ABI off. */
+    /** Default enabled set for a fresh install: light repos on; heavy F-Droid main,
+     *  KDE and beta SimpleX opt-in (all signature-verified + ABI-aware when enabled). */
     val DEFAULT_ENABLED_IDS: Set<String> = setOf("guardian", "microg") + RECOMMENDED_DEFAULT_IDS
 
     /** True for sources whose index is large enough to respect the Wi-Fi-only setting. */
@@ -202,12 +198,14 @@ object MjExtraSources {
         enabledIds: Set<String>,
         existing: Collection<AppItem> = emptyList(),
         allowHeavy: Boolean = false,
+        abis: List<String> = emptyList(),
+        sdkInt: Int = 0,
     ): List<AppItem> = coroutineScope {
         val infos = ALL.filter {
             it.source.id in enabledIds && (allowHeavy || it.weight != MjIndexWeight.HEAVY)
         }
         val results = infos.map { info ->
-            async { runCatching { MjSources.fetch(info.source) }.getOrDefault(emptyList()) }
+            async { runCatching { MjSources.fetch(info.source, abis, sdkInt) }.getOrDefault(emptyList()) }
         }.awaitAll()
         MjSources.dedupe(results.flatten(), existing)
     }

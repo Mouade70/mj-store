@@ -53,3 +53,4 @@ app/src/main/res/raw/*.wav
 
 # Prism native core: built .so files ship in GitHub Release APKs, never in git
 app/src/main/jniLibs/**/*.so
+tools/prism-out/

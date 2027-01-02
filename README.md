@@ -10,7 +10,7 @@ MJ Store browses a public catalog of open-source apps, resolves releases
 directly from their original sources (GitHub, GitLab, Codeberg), and installs
 and updates them on-device. Every download shows where it comes from.
 
-> **Status:** MJ Store 5.2.0 — real Prism Rust download core
+> **Status:** MJ Store 5.3.0 — real Prism Rust download core
 > (arm64-v8a / armeabi-v7a / x86_64 split APKs, Kotlin engine fallback),
 > artwork hero cards, Material Symbols icons and Lottie animation
 > (licensed ready-made pieces, see [CREDITS.md](CREDITS.md)), and

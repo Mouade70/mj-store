@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -31,7 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -65,10 +64,14 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
         // Detail has no tab bar: bottom padding only clears the safe area.
         LazyColumn(Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = layout.detailBottomPadding)) {
-            item {
+            item(key = "toolbar") {
+                // Compact header (v5.3): capped root inset + one 48dp row.
+                // statusBarsPadding() here stacked with the surface inset
+                // and pushed Detail content far below the status bar.
                 Row(
-                    Modifier.fillMaxWidth().statusBarsPadding()
-                        .padding(horizontal = Mj.Space8).padding(top = Mj.Space4),
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = Mj.Space8)
+                        .padding(top = layout.topPadding + Mj.Space4),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     DetailIconButton("Back", onBack) {
@@ -94,48 +97,56 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                     }
                 }
             }
-            item {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = Mj.Space16),
-                    verticalAlignment = Alignment.CenterVertically,
+            item(key = "hero") {
+                val accent = MjSections.accentFor(app)
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = Mj.Margin)
+                        .padding(top = Mj.Space8)
+                        .clip(RoundedCornerShape(Mj.RadiusSheet))
+                        .background(Brush.linearGradient(listOf(accent, Color(0xFF171310)))),
                 ) {
-                    AppArtwork(app, Mj.ArtDetail, Mj.RadiusSheet)
-                    Spacer(Modifier.width(Mj.Space16))
-                    Column(Modifier.weight(1f)) {
-                        Text(app.name, color = c.ink, fontSize = Mj.TextSection, fontWeight = FontWeight.Bold,
-                            lineHeight = 28.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() })
-                        Spacer(Modifier.height(Mj.Space4))
-                        Text(app.author, color = Mj.Blue, fontSize = Mj.TextBody, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                        Text(app.category, color = c.secondary, fontSize = Mj.TextBody)
-                        Spacer(Modifier.height(Mj.Space8))
-                        GetPill(vm, app)
+                    Row(
+                        Modifier.fillMaxWidth().padding(Mj.Space20),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppArtwork(app, 88.dp, Mj.RadiusL)
+                        Spacer(Modifier.width(Mj.Space16))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                app.category.uppercase(), color = Color.White.copy(alpha = 0.85f),
+                                fontSize = Mj.TextFootnote, fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(Mj.Space4))
+                            Text(app.name, color = Color.White, fontSize = Mj.TextSection,
+                                fontWeight = FontWeight.Bold, lineHeight = 27.sp,
+                                letterSpacing = (-0.4).sp, maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() })
+                            Spacer(Modifier.height(Mj.Space4))
+                            Text(app.author, color = Color.White.copy(alpha = 0.85f),
+                                fontSize = Mj.TextBody, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(Mj.Space8))
+                            GetPill(vm, app)
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .padding(vertical = Mj.Space12, horizontal = Mj.Space8),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        StatCell("STARS", app.stars?.let { formatCount(it.toLong()) } ?: "—", onBand = true)
+                        StatCell("DOWNLOADS", app.downloadCount?.let { formatCount(it) } ?: "—", onBand = true)
+                        StatCell("VERSION", app.latestVersion.ifBlank { app.version }, onBand = true)
+                        StatCell("SIZE", app.size.ifBlank { "—" }, onBand = true)
                     }
                 }
             }
-            item {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = Mj.Margin).padding(top = Mj.Space24)
-                        .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
-                        .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
-                        .padding(vertical = Mj.Space16),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    StatCell(
-                        label = "STARS",
-                        value = app.stars?.let { formatCount(it.toLong()) } ?: "—",
-                    )
-                    StatCell(
-                        label = "DOWNLOADS",
-                        value = app.downloadCount?.let { formatCount(it) } ?: "—",
-                    )
-                    StatCell(label = "VERSION", value = app.latestVersion.ifBlank { app.version })
-                    StatCell(label = "SIZE", value = app.size.ifBlank { "—" })
-                }
-            }
             if (app.screenshots.isNotEmpty()) {
-                item { SectionHeader("Preview") }
+                item(key = "preview-h") { SectionHeader("Preview") }
                 item {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = Mj.Margin),
@@ -148,7 +159,7 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                 }
             }
             if (app.description.isNotBlank()) {
-                item { SectionHeader("About") }
+                item(key = "about-h") { SectionHeader("About") }
                 item {
                     Column(Modifier.padding(horizontal = Mj.Margin)) {
                         Text(
@@ -175,7 +186,7 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                     }
                 }
             }
-            item { SectionHeader("Information") }
+            item(key = "info-h") { SectionHeader("Information") }
             item {
                 Column(
                     Modifier.padding(horizontal = Mj.Margin)
@@ -224,7 +235,7 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
                 }
             }
             if (similar.isNotEmpty()) {
-                item { SectionHeader("You May Also Like") }
+                item(key = "similar-h") { SectionHeader("You May Also Like") }
                 if (layout.compact) {
                     items(similar.take(6), key = { it.id }) { other ->
                         ChartRow(vm, null, other, onOpen)
@@ -243,7 +254,7 @@ fun MjDetail(vm: MainViewModel, app: AppItem, onBack: () -> Unit, onOpen: (AppIt
 /**
  * Detail screenshot: same never-blank treatment as [AppArtwork] — shimmer + initial under
  * the image while loading, initial kept on error. Uses the optimized URL the catalog
- * prefetch warms into the disk cache (h=1152), not the raw original, so it paints from
+ * prefetch warms into the disk cache (432x768), not the raw original, so it paints from
  * disk and never downloads a full-size screenshot for a 216dp card.
  */
 @Composable
@@ -253,8 +264,8 @@ private fun ScreenshotArtwork(app: AppItem, shot: String) {
     var state by remember(shot) { mutableStateOf(0) } // 0 loading, 1 success, 2 error
     val request = remember(shot) {
         coil3.request.ImageRequest.Builder(ctx)
-            .data(com.orion.store.data.optimizedImageUrl(shot, null, 1152))
-            .size(648, 1152) // crossfade comes from the ImageLoader (180ms, off in Lite)
+            .data(com.orion.store.data.optimizedImageUrl(shot, 432, 768))
+            .size(432, 768) // 2x the 216x384dp card; was 648x1152 (2.25x the pixels)
             .build()
     }
     Box(
@@ -277,16 +288,17 @@ private fun ScreenshotArtwork(app: AppItem, shot: String) {
 }
 
 @Composable
-private fun StatCell(label: String, value: String) {
+private fun StatCell(label: String, value: String, onBand: Boolean = false) {
     val c = LocalMj.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.semantics(mergeDescendants = true) {},
     ) {
-        Text(label, color = c.tertiary, fontSize = Mj.TextFootnote, fontWeight = FontWeight.Bold)
+        Text(label, color = if (onBand) Color.White.copy(alpha = 0.75f) else c.tertiary,
+            fontSize = Mj.TextFootnote, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(Mj.Space4))
-        Text(value, color = c.ink, fontSize = Mj.TextSubhead, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, color = if (onBand) Color.White else c.ink, fontSize = Mj.TextSubhead,
+            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -315,7 +327,7 @@ private fun DetailIconButton(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(Mj.ArtXs).shadow(8.dp, CircleShape).clip(CircleShape)
+            Modifier.size(Mj.ArtXs).clip(CircleShape)
                 .background(c.glass).border(0.5.dp, c.glassBorder, CircleShape),
             contentAlignment = Alignment.Center,
         ) { icon() }

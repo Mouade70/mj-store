@@ -1951,7 +1951,7 @@ data class MyAppRow(
         isInstalledNow && hasSavedApk -> "delete"; libraryStatus == "downloaded" && hasSavedApk -> "install"; else -> "view"
     }
     val statusLabel get() = when (status) {
-        "downloading" -> "${Math.round(progress)}%"; "ready" -> "Ready to install"; "update" -> "Update available"
+        "downloading" -> "${Math.round(com.orion.store.platform.DownloadProgress.clampPercent(progress))}%"; "ready" -> "Ready to install"; "update" -> "Update available"
         "installed" -> if (isInstalledNow) "Installed v$installedVersion" else "Installed previously"
         else -> if (hasSavedApk) "APK saved" else "Downloaded"
     }

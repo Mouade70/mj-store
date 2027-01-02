@@ -56,6 +56,8 @@ data class MjSourceHealth(
  * its last cached apps stay visible, and [health] records what happened so
  * Settings can show real per-source status instead of a silent empty list.
  * Large indexes (IzzyOnDroid, F-Droid main) respect the Wi-Fi-only setting.
+ * Every index is signature-verified against its pinned repo fingerprint
+ * (v5.3); a verification failure is a source error, cached apps stay visible.
  */
 object MjExtraApps {
     var apps by mutableStateOf<List<AppItem>>(emptyList())
@@ -129,7 +131,16 @@ object MjExtraApps {
                                 SkippedException("Large index · waiting for Wi-Fi (Wi-Fi only is on)"),
                             )
                         } else {
-                            source to runCatching { MjSources.fetch(source) }
+                            source to runCatching {
+                                // Signature-verified fetch; device ABIs/SDK so
+                                // per-ABI repos (KDE, SimpleX) only offer
+                                // builds this phone can actually install.
+                                MjSources.fetch(
+                                    source,
+                                    abis = android.os.Build.SUPPORTED_ABIS?.toList().orEmpty(),
+                                    sdkInt = android.os.Build.VERSION.SDK_INT,
+                                )
+                            }
                         }
                     }
                 }.awaitAll()

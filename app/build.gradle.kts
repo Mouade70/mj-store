@@ -15,8 +15,8 @@ android {
         applicationId = "app.mjstore.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 12
-        versionName = "5.2.0"
+        versionCode = 13
+        versionName = "5.3.0"
         // Include x86_64 alongside ARM ABIs for Waydroid, Chromebooks, and x86_64 Android devices
         // ABI splits below define the filters (Prism core is per-ABI)
     }
@@ -32,7 +32,7 @@ android {
     }
     // ABI splits (5.2.0): libprism_mobile.so is 25-42 MB per ABI, so a universal APK
     // would carry ~104 MB of native core for one device. One APK per ABI instead;
-    // arm64-v8a is the primary download. All splits keep versionCode 12 (same release,
+    // arm64-v8a is the primary download. All splits keep the same versionCode (same release,
     // install-over works per ABI; OTA picks the asset matching the device ABI).
     // See docs/PRISM_BRIDGE.md.
     splits {

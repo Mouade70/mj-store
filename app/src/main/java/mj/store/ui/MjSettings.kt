@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -63,8 +62,8 @@ fun MjSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var cacheBytes by remember { mutableStateOf(dirSize(ctx.cacheDir)) }
     val layout = LocalMjLayout.current
     LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(bottom = layout.bottomPadding),
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = layout.topPadding, bottom = layout.bottomPadding),
     ) {
         item {
             Row(
@@ -172,9 +171,9 @@ fun MjSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 HairlineDivider(Mj.Space16)
                 SourceRow(vm, "molly", "Molly", "Hardened Signal fork (FOSS build)")
                 HairlineDivider(Mj.Space16)
-                SourceRow(vm, "kde", "KDE", "KDE apps · per-architecture builds, off by default")
+                SourceRow(vm, "kde", "KDE", "KDE apps · builds matched to your phone architecture")
                 HairlineDivider(Mj.Space16)
-                SourceRow(vm, "simplex", "SimpleX", "SimpleX Chat beta builds · off by default")
+                SourceRow(vm, "simplex", "SimpleX", "SimpleX Chat beta builds · matched to your architecture")
                 HairlineDivider(Mj.Space16)
                 SourceRow(vm, "izzy", "IzzyOnDroid", "Large index · loads on Wi-Fi best")
                 HairlineDivider(Mj.Space16)

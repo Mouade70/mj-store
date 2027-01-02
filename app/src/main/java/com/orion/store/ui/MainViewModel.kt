@@ -283,7 +283,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val confirmTick = MutableStateFlow(0)
     private var lastPublishedConfirm = -1
     private var lastPublishedInstalled: Pair<Map<String, String>, Map<String, InstalledBuild>>? = null
-    /** Live download percentages held outside Persisted DataState so progress ticks never recompose unrelated screens or serialize JSON. */
+    /** Live download percentages (0..100, NOT fractions) held outside Persisted DataState so progress ticks never recompose unrelated screens or serialize JSON. */
     val dlProgress = mutableStateMapOf<String, Float>()
     /** Downloads waiting for a free slot, by app id. */
     val dlQueued = mutableStateSetOf<String>()
@@ -1646,7 +1646,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 while (true) {
                     delay(500)
                     val dl = Downloads.status(rel.fileName)
-                    otaProgress = dl.progress
+                    otaProgress = com.orion.store.platform.DownloadProgress.clampPercent(dl.progress)
                     if (dl.status == DlStatus.RUNNING) continue
                     Downloads.forget(rel.fileName)
                     if (dl.status != DlStatus.SUCCESSFUL) {
@@ -1812,7 +1812,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             sound(SoundEvent.DOWNLOAD_START)
             while (true) {
                 delay(800)
-                val dl = Downloads.status(name); fProgress = dl.progress
+                val dl = Downloads.status(name); fProgress = com.orion.store.platform.DownloadProgress.clampPercent(dl.progress)
                 fDownloadedBytes = dl.downloadedBytes
                 if (dl.totalBytes > 0L) fTotalBytes = dl.totalBytes
                 if (dl.status == DlStatus.RUNNING) continue
@@ -2013,7 +2013,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val file = v.substringAfter('|'); val dl = m[file] ?: return@forEach
             when (dl.status) {
                 DlStatus.RUNNING -> {
-                    val p = dl.progress.toFloat()
+                    val p = com.orion.store.platform.DownloadProgress.clampPercent(dl.progress).toFloat()
                     if (dlProgress[id] != p) dlProgress[id] = p
                     if (dl.queued) dlQueued += id else dlQueued -= id
                     if (d.downloadStatus[id] != "RUNNING") upd { it.copy(downloadStatus = it.downloadStatus + (id to "RUNNING")) }
@@ -2997,7 +2997,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      *  the real request misses memory (different size) but hits disk. Same URL builder as Shot, so the cache keys match. */
     private fun prefetchShots(urls: List<String>) {
         val loader = ctx.imageLoader
-        urls.forEach { loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(it, null, 1152)).size(32).memoryCachePolicy(CachePolicy.DISABLED).build()) }
+        urls.forEach { loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(it, 432, 768)).size(32).memoryCachePolicy(CachePolicy.DISABLED).build()) }
     }
 
     private var warmed = false
@@ -3015,7 +3015,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val front = f[cur]?.first.orEmpty()
             (front.take(2).flatMap { it.apps.take(4) } + visibleBy[cur].orEmpty().take(6))
                 .mapNotNull { it.icon.takeIf(String::isNotEmpty) }.distinct().take(10).forEach { icon ->
-                    loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 192, 192)).size(192)
+                    loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 160, 160)).size(160)
                         .networkCachePolicy(CachePolicy.DISABLED).build())
                 }
             return@launch
@@ -3024,7 +3024,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         f[activeTab]?.let { front ->
             (front.first.take(3).flatMap { it.apps.take(6) } + visibleBy[activeTab].orEmpty().take(10))
                 .mapNotNull { it.icon.takeIf(String::isNotEmpty) }.distinct().take(24).forEach { icon ->
-                    loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 192, 192)).size(192)
+                    loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 160, 160)).size(160)
                         .networkCachePolicy(if (metered) CachePolicy.DISABLED else CachePolicy.ENABLED).build())
                 }
         }
@@ -3044,7 +3044,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .distinct()
             .take(limit)
             .forEach { icon ->
-                loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 192, 192)).size(192)
+                loader.enqueue(ImageRequest.Builder(ctx).data(optimizedImageUrl(icon, 160, 160)).size(160)
                     .networkCachePolicy(policy).build())
             }
     }

@@ -107,9 +107,14 @@ code for one device. MJ Store therefore ships **ABI split APKs**
 (`splits.abi` in `app/build.gradle.kts`, no universal APK):
 `mj-store-5.2.0-arm64-v8a.apk` (primary, almost all phones),
 `mj-store-5.2.0-armeabi-v7a.apk`, `mj-store-5.2.0-x86_64.apk`. All splits
-keep versionCode 12. OTA (`MjOta.parseUpdate`) picks the release asset
-matching the device ABI; pre-5.2.0 installs pick the first APK asset, so
-**the arm64-v8a APK must be uploaded to the GitHub Release first**.
+keep the same versionCode. OTA (`MjOta.parseUpdate`) picks the release
+asset matching the device ABI by whole ABI token (never substring: an
+x86-only device is not offered the x86_64 asset), in device preference
+order, with an untagged universal asset as fallback; a release with no
+matching asset is skipped in favour of an older matching one. Callers
+without ABI info (pre-5.2.0 installs) get the arm64-v8a asset wherever it
+sits in the asset list, so upload order no longer matters. Covered by
+`MjOtaTest` (arm64/v7a/x86/x86_64, missing ABI, universal, old caller).
 
 ## Versions and repositories
 
@@ -150,7 +155,20 @@ record field order/count (StartConfig 12, CaptureAnswer 13, WebSession 4,
 Connection 4), `Os.ANDROID`, `Conflict.OVERWRITE`, `Start.Now` object,
 `ItemKind.HTTP`, `Status.COMPLETED/FAILED`, Prism method arities
 (captureConfirm/deleteItems suspend = +Continuation), Event variant getters.
-Unit tests: PrismBridgeTest + MjOtaTest, 14/14.
+Unit tests: PrismBridgeTest + MjOtaTest. Since 5.3.0 also
+`PrismDownloadTest` (fake reflective core + local HTTP server: exact-bytes
+download, Range resume after a dropped connection, renamed-file move,
+cancel pause+delete, stall/failure fallback deleting the partial,
+non-HTTP/exception fallback, duplicate-name refusal) and
+`PrismFallbackTest` (core missing/disabled → Kotlin engine completes
+byte-exact). The fake core tests MJ Store's side of the contract; the real
+.so still needs the phone test below.
+
+## Rebuilding the .so
+
+`tools/build-prism-core.sh` rebuilds all three ABIs + bindings from the
+pinned Prism commit/toolchain; see `docs/PRISM_REPRODUCIBLE_BUILD.md`
+(pins, hash manifest, and the honest not-yet-bit-verified status).
 
 ## Building the release
 
@@ -163,8 +181,7 @@ unzip -l app/build/outputs/apk/release/app-arm64-v8a-release.apk | grep libprism
 ```
 
 Signing comes from the local `keystore.properties` (never committed).
-Rename outputs to `mj-store-5.2.0-<abi>.apk` for the GitHub Release,
-arm64-v8a first.
+Rename outputs to `mj-store-<version>-<abi>.apk` for the GitHub Release.
 
 ## Still unverified (needs a real phone)
 

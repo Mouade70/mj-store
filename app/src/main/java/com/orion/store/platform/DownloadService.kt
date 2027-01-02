@@ -52,6 +52,50 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 enum class DlStatus { RUNNING, SUCCESSFUL, FAILED }
+
+/**
+ * The one place download percent is computed (v5.3). Percent is an Int in
+ * 0..100 everywhere in the engine ([Dl.progress]); the UI must never
+ * re-derive it from a fraction or multiply it again.
+ *
+ * Root causes this guards, all seen in the wild:
+ *  - segment aggregation double-counting: a work-stealing split, a resumed
+ *    segment whose `got` outlives its shrunken range, or Prism reporting
+ *    bytes fetched (retries included) instead of bytes in the file can make
+ *    the summed bytes exceed the file size -> 140%, 5000% labels;
+ *  - unknown total (no Content-Length) producing -1;
+ *  - downloaded > total from a server that changed the file mid-download.
+ * Every path clamps here instead of trusting its inputs.
+ */
+object DownloadProgress {
+    /** Percent in 0..100; 0 while the total is unknown. Never negative, never over 100. */
+    fun percent(downloaded: Long, total: Long): Int =
+        if (total <= 0L) 0 else (downloaded.coerceIn(0L, total) * 100 / total).toInt()
+
+    /** [percent] for a value that is already a percent (engine -> UI hand-off). */
+    fun clampPercent(percent: Int): Int = percent.coerceIn(0, 100)
+    fun clampPercent(percent: Float): Float =
+        if (percent.isNaN()) 0f else percent.coerceIn(0f, 100f)
+
+    /** Bar fill fraction 0f..1f from a 0..100 percent. */
+    fun fraction(percent: Float): Float = clampPercent(percent) / 100f
+
+    /**
+     * Bytes actually in the file from per-segment (start, end, got) triples:
+     * each segment contributes at most its own range length, and the sum at
+     * most [total] — overlapping/stolen/resumed segments cannot double-count.
+     */
+    fun aggregateSegments(segments: List<Triple<Long, Long, Long>>, total: Long): Long {
+        if (total <= 0L) return 0L
+        var sum = 0L
+        for ((start, end, got) in segments) {
+            val len = (end - start + 1).coerceAtLeast(0L)
+            sum += got.coerceIn(0L, len)
+            if (sum >= total) return total
+        }
+        return sum.coerceAtMost(total)
+    }
+}
 data class Dl(
     val fileName: String,
     val progress: Int = 0,
@@ -131,7 +175,9 @@ object Downloads {
         private val segs = initial.sortedBy { it.start }.toMutableList() // guarded by lock
         /** Segment layout or progress changed since the last [saveParts]. */
         @Volatile var dirty = false
-        fun done(): Long = synchronized(lock) { segs.sumOf { it.got.get() } }
+        fun done(): Long = synchronized(lock) {
+            DownloadProgress.aggregateSegments(segs.map { Triple(it.start, it.end, it.got.get()) }, total)
+        }
         fun segmentCount(): Int = synchronized(lock) { segs.size }
         fun snapshot(): List<Triple<Long, Long, Long>> = synchronized(lock) { segs.map { Triple(it.start, it.end, it.got.get()) } }
         /** Whether the server still has the same file. Without a tag to tell, the link has to be the same one. */
@@ -322,7 +368,7 @@ object Downloads {
         val known = parts[fileName]
         meter(fileName).reset()
         state.update { it + (fileName to Dl(fileName,
-            progress = known?.let { (it.done() * 100 / it.total).toInt() } ?: 0,
+            progress = known?.let { DownloadProgress.percent(it.done(), it.total) } ?: 0,
             queued = turn != null && !turn.isCompleted,
             downloadedBytes = known?.done() ?: 0L, totalBytes = known?.total ?: 0L,
             segments = known?.segmentCount() ?: 0)) }
@@ -409,8 +455,8 @@ object Downloads {
             bridge.download(cleanUrl, name, dir(), referer) { downloaded, total, speed, segments ->
                 set(name) {
                     it.copy(
-                        progress = if (total > 0) (downloaded * 100 / total).toInt().coerceIn(0, 100) else it.progress,
-                        downloadedBytes = downloaded,
+                        progress = if (total > 0) DownloadProgress.percent(downloaded, total) else it.progress,
+                        downloadedBytes = if (total > 0) downloaded.coerceIn(0L, total) else downloaded.coerceAtLeast(0L),
                         totalBytes = if (total > 0) total else it.totalBytes,
                         speedBytesPerSec = speed,
                         segments = segments,
@@ -481,14 +527,14 @@ object Downloads {
             }
         file.beginSession()
         val before = file.done(); val stalled = AtomicBoolean(); val changed = AtomicBoolean()
-        set(name) { it.copy(progress = (before * 100 / total).toInt().coerceIn(0, 100), downloadedBytes = before, totalBytes = total, speedBytesPerSec = 0, segments = file.segmentCount()) }
+        set(name) { it.copy(progress = DownloadProgress.percent(before, total), downloadedBytes = before, totalBytes = total, speedBytesPerSec = 0, segments = file.segmentCount()) }
         coroutineScope {
             // Some servers (often what TVs reach through) accept the ranges and then send nothing: after 15 s without a byte, give up on the open connections
             val ticker = launch {
                 var seen = -1L; var still = 0; var tick = 0
                 while (true) {
                     delay(500); val now = file.done()
-                    set(name) { it.copy(progress = (now * 100 / total).toInt().coerceIn(0, 100), downloadedBytes = now, totalBytes = total,
+                    set(name) { it.copy(progress = DownloadProgress.percent(now, total), downloadedBytes = now, totalBytes = total,
                         speedBytesPerSec = meter(name).sample(now), segments = file.segmentCount()) }
                     // Persist about every 2 s, so a kill loses at most the last couple of seconds of progress.
                     if (++tick % 4 == 0 && file.dirty) saveParts(name, file)
@@ -594,7 +640,7 @@ object Downloads {
             var total = r.body.contentLength(); val resume = r.code == 206
             if (resume) total += existing else existing = 0
             set(name) { it.copy(segments = 1, speedBytesPerSec = 0, downloadedBytes = existing, totalBytes = if (total > 0) total else 0L,
-                progress = if (total > 0) (existing * 100 / total).toInt().coerceIn(0, 100) else it.progress) }
+                progress = if (total > 0) DownloadProgress.percent(existing, total) else it.progress) }
             RandomAccessFile(temp, "rw").use { out ->
                 if (resume) out.seek(existing) else { out.setLength(0); Origin(tagOf(r).orEmpty(), total, Origin.linkId(url)).save(originFile(name)) }
                 val buf = ByteArray(1 shl 16); var dl = existing; var last = 0L
@@ -604,7 +650,7 @@ object Downloads {
                         val n = inp.read(buf); if (n < 0) break
                         out.write(buf, 0, n); dl += n
                         val now = System.currentTimeMillis()
-                        if (now - last > 500) { last = now; val p = if (total > 0) (dl * 100 / total).toInt().coerceIn(0, 100) else -1; val speed = meter(name).sample(dl, now); set(name) { it.copy(progress = p, downloadedBytes = dl, totalBytes = if (total > 0) total else 0L, speedBytesPerSec = speed, segments = 1) } }
+                        if (now - last > 500) { last = now; val speed = meter(name).sample(dl, now); set(name) { it.copy(progress = if (total > 0) DownloadProgress.percent(dl, total) else it.progress, downloadedBytes = if (total > 0) dl.coerceAtMost(total) else dl, totalBytes = if (total > 0) total else 0L, speedBytesPerSec = speed, segments = 1) } }
                     }
                 }
                 out.fd.sync()
@@ -684,7 +730,7 @@ class DownloadService : Service() {
                 else {
                     val running = active.filter { !it.queued }
                     val sized = running.filter { it.totalBytes > 0 || it.progress > 0 }
-                    val avg = if (sized.isEmpty()) 0 else sized.sumOf { it.progress.coerceIn(0, 100) } / sized.size
+                    val avg = if (sized.isEmpty()) 0 else sized.sumOf { DownloadProgress.clampPercent(it.progress) } / sized.size
                     // Several downloads report twice a second each. Only a notification that reads differently is posted.
                     val now = running.size to avg
                     if (now != shown) {
@@ -705,7 +751,7 @@ class DownloadService : Service() {
             .setContentTitle(if (count > 1) getString(R.string.dl_downloads_in_progress, count) else getString(R.string.dl_downloading))
             .setContentText(if (avg in 1..99) getString(R.string.dl_progress_background, avg) else getString(R.string.dl_will_keep_going_background))
             .setOnlyAlertOnce(true).setOngoing(true).setSilent(true).setCategory(NotificationCompat.CATEGORY_PROGRESS).setPriority(NotificationCompat.PRIORITY_LOW)
-            .setProgress(100, avg.coerceIn(0, 100), avg <= 0)
+            .setProgress(100, DownloadProgress.clampPercent(avg), avg <= 0)
             .apply { launch?.let { setContentIntent(PendingIntent.getActivity(this@DownloadService, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) } }
             .build()
     }

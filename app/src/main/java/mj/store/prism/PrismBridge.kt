@@ -206,13 +206,13 @@ object PrismBridge {
             // any mobile-data question for our downloads with yes (below).
             runCatching {
                 prism.call("setConnection", record("$FFI.Connection", true, false, false, 0L))
-            }.onFailure { Log.w(TAG, "setConnection failed", it) }
+            }.onFailure { logW("setConnection failed", it) }
             _availability.value = Availability.Ready
-            Log.i(TAG, "Prism core ready")
+            runCatching { Log.i(TAG, "Prism core ready") }
         } catch (t: Throwable) {
             // Also Errors (UnsatisfiedLinkError, NoClassDefFoundError): a missing
             // or broken .so must degrade to the Kotlin engine, never crash.
-            Log.w(TAG, "Prism core unavailable, Kotlin engine will be used", t)
+            logW("Prism core unavailable, Kotlin engine will be used", t)
             core = null
             _availability.value = Availability.Unavailable(t.javaClass.simpleName + ": " + t.message)
         }
@@ -222,9 +222,11 @@ object PrismBridge {
 
     private class Pending(
         val fileName: String,
+        val dir: File,
         val sink: ProgressSink,
         val done: CompletableDeferred<Outcome> = CompletableDeferred(),
         @Volatile var prismId: String? = null,
+        @Volatile var cancelled: Boolean = false,
         @Volatile var lastProgressAt: Long = System.currentTimeMillis(),
         @Volatile var lastBytes: Long = -1L,
     )
@@ -246,9 +248,13 @@ object PrismBridge {
         referer: String?,
         sink: ProgressSink,
     ): Outcome {
-        val prism = core ?: return Outcome.Fallback("core not ready")
-        val job = Pending(fileName, sink)
-        pending[fileName] = job
+        val prism = coreForTest ?: core ?: return Outcome.Fallback("core not ready")
+        val job = Pending(fileName, dir, sink)
+        // One Prism download per file name: a second caller would overwrite the
+        // cancel/progress routing of the first and both would fight over the path.
+        if (pending.putIfAbsent(fileName, job) != null) {
+            return Outcome.Fallback("already downloading $fileName")
+        }
         var prismId: String? = null
         try {
             val session = if (referer.isNullOrBlank()) null else record(
@@ -260,6 +266,10 @@ object PrismBridge {
                 ?: return Outcome.Fallback("captureOpen returned null")
             val captureId = capture.getter("getId") as? String
                 ?: return Outcome.Fallback("capture has no id")
+            if (job.cancelled) {
+                runCatching { prism.call("captureCancel", captureId) }
+                return Outcome.Fallback("cancelled")
+            }
             // Only plain HTTP files: video/torrent captures need Prism's external
             // tools (yt-dlp/ffmpeg), which MJ Store does not ship.
             val kind = (capture.getter("getKind") as? Enum<*>)?.name
@@ -292,6 +302,14 @@ object PrismBridge {
             prismId = item.getter("getId") as? String
                 ?: return Outcome.Fallback("item has no id")
             job.prismId = prismId
+            if (job.cancelled) {
+                // Cancel landed while captureConfirm was in flight and cancel()
+                // had no item id to pause yet: stop it now, delete the partial.
+                withTimeoutOrNull(DELETE_TIMEOUT_MS) {
+                    runCatching { cancelItem(prism, prismId) }
+                }
+                return Outcome.Fallback("cancelled")
+            }
             byPrismId[prismId] = job
             // A tiny file may already be done before the first event is seen.
             itemStatus(item)?.let { status ->
@@ -303,7 +321,7 @@ object PrismBridge {
             // only a long silence means hand over to the Kotlin engine).
             val poller = scope.launch {
                 while (!job.done.isCompleted) {
-                    delay(POLL_MS)
+                    delay(pollMs)
                     if (job.done.isCompleted) break
                     val details = runCatching { prism.call("details", prismId) }.getOrNull()
                     val polledItem = details?.getter("getItem")
@@ -314,7 +332,7 @@ object PrismBridge {
                         "FAILED" -> job.done.complete(Outcome.Fallback("prism failed"))
                     }
                     if (!job.done.isCompleted &&
-                        System.currentTimeMillis() - job.lastProgressAt > STALL_MS
+                        System.currentTimeMillis() - job.lastProgressAt > stallMs
                     ) {
                         job.done.complete(Outcome.Fallback("prism stalled"))
                     }
@@ -344,7 +362,7 @@ object PrismBridge {
                 prismId?.let { id -> scope.launch { runCatching { cancelItem(prism, id) } } }
                 throw t
             }
-            Log.w(TAG, "Prism download of $fileName failed, falling back", t)
+            logW("Prism download of $fileName failed, falling back", t)
             prismId?.let { id ->
                 withTimeoutOrNull(DELETE_TIMEOUT_MS) {
                     runCatching { deleteItem(prism, id, deleteFiles = true) }
@@ -360,7 +378,8 @@ object PrismBridge {
     /** Cancels the Prism download for MJ [fileName], if one is running. No-op otherwise. */
     fun cancel(fileName: String) {
         val job = pending[fileName] ?: return
-        val prism = core
+        job.cancelled = true
+        val prism = coreForTest ?: core
         val id = job.prismId
         if (prism != null && id != null) {
             scope.launch { runCatching { cancelItem(prism, id) } }
@@ -431,8 +450,7 @@ object PrismBridge {
                 "Completed" -> event.getter("getItem")?.let { item ->
                     val id = item.getter("getId") as? String ?: return@let
                     val job = byPrismId[id] ?: return@let
-                    val dir = downloadDir ?: return@let
-                    scope.launch { finishFromItem(job, item, dir) }
+                    scope.launch { finishFromItem(job, item, job.dir) }
                 }
                 "Failed" -> event.getter("getItem")?.let { item ->
                     val id = item.getter("getId") as? String ?: return@let
@@ -443,9 +461,7 @@ object PrismBridge {
                     val id = item.getter("getId") as? String ?: return@forEach
                     val job = byPrismId[id] ?: return@forEach
                     when (itemStatus(item)) {
-                        "COMPLETED" -> downloadDir?.let { dir ->
-                            scope.launch { finishFromItem(job, item, dir) }
-                        }
+                        "COMPLETED" -> scope.launch { finishFromItem(job, item, job.dir) }
                         "FAILED" -> job.done.complete(Outcome.Fallback("prism failed"))
                     }
                 }
@@ -463,13 +479,22 @@ object PrismBridge {
                 else -> Unit
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "ignoring Prism event ${event.javaClass.simpleName}", t)
+            logW("ignoring Prism event ${event.javaClass.simpleName}", t)
         }
     }
 
-    private const val POLL_MS = 2_000L
-    private const val STALL_MS = 180_000L
     private const val DELETE_TIMEOUT_MS = 10_000L
+
+    // Test seams (v5.3): unit tests inject a fake reflective core backed by a
+    // local HTTP server (PrismDownloadTest) — the real .so is Android-only and
+    // cannot load on the JVM. Production code never sets these.
+    @Volatile internal var coreForTest: Any? = null
+    @Volatile internal var pollMs: Long = 2_000L
+    @Volatile internal var stallMs: Long = 180_000L
+
+    private fun logW(message: String, t: Throwable) {
+        runCatching { Log.w(TAG, message, t) }
+    }
 
     // ---- reflection helpers --------------------------------------------------
 

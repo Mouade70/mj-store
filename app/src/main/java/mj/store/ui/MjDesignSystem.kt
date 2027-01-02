@@ -52,13 +52,9 @@ import com.airbnb.lottie.compose.rememberLottieComposition
  */
 fun Modifier.mjGlass(radius: Dp, tint: Color, border: Color): Modifier {
     val shape = RoundedCornerShape(radius)
-    return this.clip(shape)
-        .background(
-            Brush.verticalGradient(
-                listOf(tint.copy(alpha = (tint.alpha + 0.18f).coerceAtMost(1f)), tint)
-            )
-        )
-        .border(0.7.dp, border, shape)
+    // Solid near-opaque tint: a gradient brush over scrolling content is
+    // an extra full-bar fill per frame for no visible gain at 95% alpha.
+    return this.clip(shape).background(tint).border(0.7.dp, border, shape)
 }
 
 /** Liquid Glass note: real backdrop blur needs content capture and janks

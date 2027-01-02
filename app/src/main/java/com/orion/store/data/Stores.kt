@@ -611,7 +611,7 @@ val MAX_DOWNLOADS = 1..10
         downloadStatus = downloadStatus + (id to "PENDING"), readyToInstall = readyToInstall - id,
         downloadTargets = if (target != null) downloadTargets + (id to target) else downloadTargets,
     )
-    fun updateDownload(id: String, progress: Float, status: String) = copy(downloadProgress = downloadProgress + (id to progress), downloadStatus = downloadStatus + (id to status))
+    fun updateDownload(id: String, progress: Float, status: String) = copy(downloadProgress = downloadProgress + (id to com.orion.store.platform.DownloadProgress.clampPercent(progress)), downloadStatus = downloadStatus + (id to status))
     fun completeDownload(id: String, file: String, now: Long): DataState {
         val prev = appLibrary[id]
         return copy(

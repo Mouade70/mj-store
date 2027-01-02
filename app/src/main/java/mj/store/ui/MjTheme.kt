@@ -83,7 +83,7 @@ object Mj {
     val ArtSize = 56.dp             // chart/row artwork
     val ArtLarge = 72.dp            // hero artwork
     val ArtDetail = 104.dp          // detail header artwork
-    val HeroHeightCompact = 128.dp  // compact hero art band (was 164dp)
+    val HeroHeightCompact = 112.dp  // compact hero art band (v5.3, was 128dp)
     val HeroHeightWide = 152.dp
     val ScreenshotWidth = 216.dp
     val ScreenshotHeight = 384.dp
@@ -126,12 +126,21 @@ data class MjLayout(
     val contentMaxWidth: Dp = Dp.Infinity,
     val bottomPadding: Dp = Mj.BottomPadding,
     val detailBottomPadding: Dp = Mj.Space32,
+    /**
+     * Status-bar inset, read ONCE in the root and capped (v5.3). Screens pad
+     * by this instead of each calling statusBarsPadding(): nested surfaces
+     * (Detail over Today, Settings over Library) can no longer stack insets,
+     * cutout-inflated insets cannot push the masthead halfway down the
+     * screen, and with the immersive bar hidden this is 0 so the compact
+     * header sits at the top instead of under a phantom bar.
+     */
+    val topPadding: Dp = 0.dp,
 ) {
     val compact get() = windowClass == MjWindowClass.COMPACT
     val heroHeight get() = if (compact) Mj.HeroHeightCompact else Mj.HeroHeightWide
 
     companion object {
-        fun forWidth(width: Dp, bottomInset: Dp, otaBannerVisible: Boolean): MjLayout {
+        fun forWidth(width: Dp, bottomInset: Dp, otaBannerVisible: Boolean, topInset: Dp = 0.dp): MjLayout {
             val cls = when {
                 width >= Mj.BreakpointExpanded -> MjWindowClass.EXPANDED
                 width >= Mj.BreakpointMedium -> MjWindowClass.MEDIUM
@@ -154,10 +163,14 @@ data class MjLayout(
                     Mj.NavHeight + Mj.NavBottomGap + bottomInset + Mj.Space24 + banner
                 else Mj.Space32 + bottomInset + banner,
                 detailBottomPadding = Mj.Space32 + bottomInset,
+                topPadding = topInset.coerceIn(0.dp, MAX_TOP_INSET),
             )
         }
     }
 }
+
+/** Tallest status-bar space the masthead will ever reserve (cutout OEMs). */
+val MAX_TOP_INSET = 36.dp
 
 val LocalMjLayout = staticCompositionLocalOf { MjLayout() }
 
@@ -180,25 +193,27 @@ data class MjColors(
 
 val LocalMj = staticCompositionLocalOf<MjColors> { error("MjTheme missing") }
 
+// v5.3 editorial: warm paper canvas, ink-black text, MJ red masthead.
+// Deliberately not the v5.2 cool-grey App Store clone.
 private val Light = MjColors(
     dark = false,
-    canvas = Color(0xFFF5F5F7), card = Color(0xFFFFFFFF), cardAlt = Color(0xFFECECF0),
-    ink = Color(0xFF1D1D1F), secondary = Color(0xFF6E6E73), tertiary = Color(0xFFAEAEB2),
+    canvas = Color(0xFFF7F3EC), card = Color(0xFFFFFFFF), cardAlt = Color(0xFFEEE7DA),
+    ink = Color(0xFF191613), secondary = Color(0xFF6F675C), tertiary = Color(0xFFB3A996),
     // Glass is near-opaque (95%): content scrolling behind the tab bar must
     // never be readable through it (v3.0.0 screenshot bug at 72% alpha).
-    hairline = Color(0x1A000000), glass = Color(0xF2FFFFFF), glassBorder = Color(0x1F000000),
-    pillBg = Color(0xFF1D1D1F), getBg = Color(0xFFE8E8ED), getInk = Color(0xFF0071E3),
-    chipBg = Color(0xFFE8E8ED),
+    hairline = Color(0x1F191613), glass = Color(0xF7FFFCF6), glassBorder = Color(0x24191613),
+    pillBg = Color(0xFFE31B23), getBg = Color(0xFFF3E9DC), getInk = Color(0xFFC8102E),
+    chipBg = Color(0xFFEEE7DA),
 )
 // Polished dark (v3.1.0): layered blue-black surfaces instead of flat pure
 // black, brighter secondary text, near-opaque glass. Light stays default.
 private val Dark = MjColors(
     dark = true,
-    canvas = Color(0xFF0B0B10), card = Color(0xFF1B1B22), cardAlt = Color(0xFF282833),
-    ink = Color(0xFFF7F7FA), secondary = Color(0xFFA9A9B6), tertiary = Color(0xFF747482),
-    hairline = Color(0x2EFFFFFF), glass = Color(0xF21B1B22), glassBorder = Color(0x40FFFFFF),
-    pillBg = Color(0xFFF5F5F7), getBg = Color(0xFF2E2E3A), getInk = Color(0xFF6CB8FF),
-    chipBg = Color(0xFF26262F),
+    canvas = Color(0xFF14110E), card = Color(0xFF211C17), cardAlt = Color(0xFF2E2821),
+    ink = Color(0xFFFAF5EC), secondary = Color(0xFFB8AC9C), tertiary = Color(0xFF7E7466),
+    hairline = Color(0x2EFFFFFF), glass = Color(0xF2211C17), glassBorder = Color(0x40FFFFFF),
+    pillBg = Color(0xFFE31B23), getBg = Color(0xFF33291F), getInk = Color(0xFFFF8A7A),
+    chipBg = Color(0xFF2E2821),
 )
 
 @Composable

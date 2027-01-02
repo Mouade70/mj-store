@@ -1,7 +1,6 @@
 package mj.store.ui
 
 import android.content.Intent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -39,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -84,12 +82,7 @@ fun TodayScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
         val date = remember { SimpleDateFormat("EEEE · d MMM", Locale.getDefault()).format(Date()) }
         val layout = LocalMjLayout.current
         val listState = rememberLazyListState()
-        val collapse by remember {
-            derivedStateOf {
-                if (listState.firstVisibleItemIndex > 0) 1f
-                else (listState.firstVisibleItemScrollOffset / 140f).coerceIn(0f, 1f)
-            }
-        }
+        val collapse = rememberCollapse(listState)
         LazyColumn(
             Modifier.fillMaxSize(), state = listState,
             contentPadding = PaddingValues(bottom = layout.bottomPadding),
@@ -107,11 +100,9 @@ fun TodayScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
             item(key = "trending-h") { SectionHeader("Trending Now", "Most downloaded in the catalog") }
             if (layout.compact) {
                 itemsIndexed(trending, key = { _, a -> "t-${a.id}" }) { i, app ->
-                    Box(Modifier.animateItem()) {
-                        Column {
-                            ChartRow(vm, i + 1, app, onOpen)
-                            if (i < trending.lastIndex) HairlineDivider()
-                        }
+                    Column {
+                        ChartRow(vm, i + 1, app, onOpen)
+                        if (i < trending.lastIndex) HairlineDivider()
                     }
                 }
             } else {
@@ -176,17 +167,21 @@ private fun HeroPager(vm: MainViewModel, hero: List<AppItem>, onOpen: (AppItem) 
         HorizontalPager(
             state = pager,
             contentPadding = PaddingValues(horizontal = Mj.Margin),
-            pageSpacing = Mj.Space16,
+            pageSpacing = Mj.Space12,
             modifier = Modifier.fillMaxWidth(),
+            beyondViewportPageCount = 1,
         ) { page ->
-            val offset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue
+            // Offset read inside graphicsLayer: paging no longer recomposes
+            // every hero card on every scroll frame (v5.3 perf).
             Box(
                 Modifier.graphicsLayer {
-                    val scale = 1f - 0.045f * offset.coerceIn(0f, 1f)
+                    val offset = ((pager.currentPage - page) +
+                        pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
+                    val scale = 1f - 0.04f * offset
                     scaleX = scale; scaleY = scale
-                    alpha = 1f - 0.35f * offset.coerceIn(0f, 1f)
+                    alpha = 1f - 0.3f * offset
                 },
-            ) { HeroCard(vm, hero[page], onOpen) }
+            ) { HeroCard(vm, hero[page], page, onOpen) }
         }
         Row(
             Modifier.fillMaxWidth().padding(top = Mj.Space12)
@@ -195,13 +190,11 @@ private fun HeroPager(vm: MainViewModel, hero: List<AppItem>, onOpen: (AppItem) 
         ) {
             hero.indices.forEach { i ->
                 val selected = pager.currentPage == i
-                val dot by animateColorAsState(
-                    if (selected) Mj.Red else LocalMj.current.tertiary, label = "dot",
-                )
                 Box(
                     Modifier.padding(horizontal = 3.dp)
                         .size(width = if (selected) Mj.Space20 else 7.dp, height = 7.dp)
-                        .clip(CircleShape).background(dot),
+                        .clip(CircleShape)
+                        .background(if (selected) Mj.Red else LocalMj.current.tertiary),
                 )
             }
         }
@@ -209,38 +202,63 @@ private fun HeroPager(vm: MainViewModel, hero: List<AppItem>, onOpen: (AppItem) 
 }
 
 @Composable
-private fun HeroCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit) {
+private fun HeroCard(vm: MainViewModel, app: AppItem, index: Int, onOpen: (AppItem) -> Unit) {
     val c = LocalMj.current
     val layout = LocalMjLayout.current
     val accent = MjSections.accentFor(app)
     val isMj = app.id == MjFeatured.music.id
-    // Artwork-only hero, title BELOW the image (no screenshot text overlay).
-    // Compact art band: 128dp compact / 152dp wide, artwork 64/72dp.
+    // v5.3 editorial hero: full-bleed accent band, oversized index numeral,
+    // artwork + category chip on the band, title/description/GET below.
+    // No shadow (border + band carry it) — shadows on pager pages were a
+    // per-frame blur cost while swiping.
     Column(
         Modifier.fillMaxWidth()
-            .shadow(16.dp, RoundedCornerShape(Mj.CardRadius), ambientColor = Color.Black.copy(alpha = .16f))
             .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
             .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
             .pressScale(label = "${app.name}, ${app.category}") { onOpen(app) },
     ) {
         Box(
             Modifier.fillMaxWidth().height(layout.heroHeight).background(
-                Brush.linearGradient(listOf(accent, accent.copy(alpha = .55f), Color(0xFF101013)))
+                Brush.linearGradient(listOf(accent, Color(0xFF171310)))
             ),
-            contentAlignment = Alignment.Center,
         ) {
-            AppArtwork(app, if (layout.compact) 64.dp else Mj.ArtLarge, Mj.RadiusM, decorative = true)
+            Text(
+                "${index + 1}".padStart(2, '0'),
+                color = Color.White.copy(alpha = 0.22f), fontSize = 64.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .padding(end = Mj.Space12),
+            )
+            Row(
+                Modifier.fillMaxSize().padding(Mj.Space16),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppArtwork(app, if (layout.compact) 64.dp else Mj.ArtLarge, Mj.RadiusM, decorative = true)
+                Spacer(Modifier.width(Mj.Space16))
+                Column {
+                    Text(
+                        if (isMj) "FROM MJ" else app.category.uppercase(),
+                        color = Color.White, fontSize = Mj.TextFootnote,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
+                        modifier = Modifier.clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.22f))
+                            .padding(horizontal = Mj.Space12, vertical = Mj.Space4),
+                    )
+                    Spacer(Modifier.height(Mj.Space8))
+                    Text(
+                        if (isMj) "By MJ" else app.author,
+                        color = Color.White.copy(alpha = 0.85f), fontSize = Mj.TextCaption,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = Mj.Margin)
             .padding(top = Mj.Space12, bottom = Mj.Space12)) {
             Text(
-                if (isMj) "FROM MJ" else app.category.uppercase(),
-                color = Mj.Red, fontSize = Mj.TextFootnote, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-            )
-            Spacer(Modifier.height(Mj.Space4))
-            Text(
                 app.name, color = c.ink, fontSize = Mj.TextSection, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 28.sp,
+                letterSpacing = (-0.4).sp,
             )
             Spacer(Modifier.height(Mj.Space4))
             Text(
@@ -251,10 +269,7 @@ private fun HeroCard(vm: MainViewModel, app: AppItem, onOpen: (AppItem) -> Unit)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GetPill(vm, app)
                 Spacer(Modifier.width(Mj.Space12))
-                Text(
-                    if (isMj) "By MJ" else app.author, color = c.secondary,
-                    fontSize = Mj.TextCaption, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                RatingLine(app)
             }
         }
     }
@@ -269,19 +284,14 @@ private fun SmallCard(
     Column(
         (if (fillWidth) Modifier.fillMaxWidth().padding(vertical = Mj.Space8)
          else Modifier.width(140.dp))
-            .shadow(8.dp, RoundedCornerShape(Mj.CardRadius), ambientColor = Color.Black.copy(alpha = .10f))
             .clip(RoundedCornerShape(Mj.CardRadius)).background(c.card)
             .border(0.5.dp, c.hairline, RoundedCornerShape(Mj.CardRadius))
             .pressScale(label = "${app.name}, ${app.category}") { onOpen(app) }
             .padding(Mj.Space12),
     ) {
-        Box {
-            AppArtwork(app, Mj.ArtSize, Mj.ArtRadius, decorative = true)
-            Box(
-                Modifier.align(Alignment.BottomEnd).size(10.dp).clip(CircleShape)
-                    .background(accent).border(1.5.dp, c.card, CircleShape),
-            )
-        }
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(accent))
+        Spacer(Modifier.height(Mj.Space12))
+        AppArtwork(app, Mj.ArtSize, Mj.ArtRadius, decorative = true)
         Spacer(Modifier.height(Mj.Space8))
         Text(app.name, color = c.ink, fontSize = Mj.TextBody, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -339,12 +349,7 @@ private fun BrowseScreen(
     }
     val layout = LocalMjLayout.current
     val listState = rememberLazyListState()
-    val collapse by remember {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 1f
-            else (listState.firstVisibleItemScrollOffset / 140f).coerceIn(0f, 1f)
-        }
-    }
+    val collapse = rememberCollapse(listState)
     LazyColumn(
         Modifier.fillMaxSize(), state = listState,
         contentPadding = PaddingValues(bottom = layout.bottomPadding),
@@ -379,11 +384,9 @@ private fun BrowseScreen(
         }
         if (layout.compact) {
             itemsIndexed(shown.take(100), key = { _, a -> a.id }) { i, app ->
-                Box(Modifier.animateItem()) {
-                    Column {
-                        ChartRow(vm, i + 1, app, onOpen)
-                        if (i < minOf(shown.size, 100) - 1) HairlineDivider()
-                    }
+                Column {
+                    ChartRow(vm, i + 1, app, onOpen)
+                    if (i < minOf(shown.size, 100) - 1) HairlineDivider()
                 }
             }
         } else {
@@ -442,7 +445,7 @@ private fun DivisionRow(section: MjSection, count: Int, inGrid: Boolean = false,
 @Composable
 private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = LocalMj.current
-    val bg by animateColorAsState(if (selected) c.pillBg else c.chipBg, label = "chip")
+    val bg = if (selected) c.pillBg else c.chipBg
     Box(
         Modifier.height(Mj.TouchTarget)
             .pressScale(label = label, role = Role.RadioButton, selected = selected, onClick = onClick),
@@ -452,7 +455,7 @@ private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) 
             Modifier.clip(CircleShape).background(bg)
                 .padding(horizontal = Mj.Space16, vertical = Mj.Space8),
         ) {
-            Text(label, color = if (selected) (if (c.dark) Color.Black else Color.White) else c.ink,
+            Text(label, color = if (selected) Color.White else c.ink,
                 fontSize = Mj.TextBody, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
@@ -488,7 +491,7 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
         val layout = LocalMjLayout.current
         LazyColumn(Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = layout.bottomPadding)) {
-            item { LargeTitle("Search") }
+            item(key = "title") { LargeTitle("Search") }
             item {
                 Row(
                     Modifier.padding(horizontal = Mj.Margin, vertical = Mj.Space8)
@@ -524,7 +527,7 @@ fun SearchScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                     }
                 }
             }
-            item { MjFilterBar(filter) { filter = it } }
+            item(key = "filters") { MjFilterBar(filter) { filter = it } }
             if (alternative != null) {
                 item(key = "alternative-${alternative.alternative.id}") {
                     MjAlternativeCard(

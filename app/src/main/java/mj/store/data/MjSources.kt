@@ -33,6 +33,10 @@ import java.util.zip.GZIPInputStream
  * display name rides in [AppItem.tags], and every item arrives fully resolved — icon,
  * screenshots, size and a single Stable [VersionOption] — so no lazy per-app fetch is needed.
  *
+ * Since v5.3 every fetch is signature-verified ([MjIndexVerifier]): the signed
+ * `entry.jar` must carry the pinned repo fingerprint and the index bytes must
+ * match the SHA-256 pin inside it, or the source fails closed.
+ *
  * Fetching deliberately uses [HttpURLConnection] instead of the app's OkHttp stack
  * (`com.orion.store.data.Net`): these indexes are one big JSON document per repo
  * (IzzyOnDroid's is ~15 MB), need no cookies/cache/DoH, and keeping this file free of the
@@ -47,15 +51,30 @@ data class MjSource(
     /** Repository base URL, trailing slash included; `index-v2.json` and every relative
      *  file name in the index (APK, icon, screenshots) resolve against it. */
     val repoUrl: String,
+    /** SHA-256 fingerprint of the repo signing certificate, from the project's
+     *  own site. Empty = unverifiable, and [MjIndexVerifier] refuses the repo. */
+    val fingerprintSha256: String = "",
 ) {
     val indexUrl: String get() = repoUrl.trimEnd('/') + "/index-v2.json"
+    val entryJarUrl: String get() = repoUrl.trimEnd('/') + "/entry.jar"
 }
 
 object MjSources {
-    val GUARDIAN = MjSource("guardian", "Guardian Project", "https://guardianproject.info/fdroid/repo/")
-    val MICROG = MjSource("microg", "microG", "https://microg.org/fdroid/repo/")
+    // Fingerprints from each project's own repo page (guardianproject.info/fdroid,
+    // microg.org/fdroid, apt.izzysoft.de/fdroid/index/info), re-checked 2027-01-02.
+    val GUARDIAN = MjSource(
+        "guardian", "Guardian Project", "https://guardianproject.info/fdroid/repo/",
+        "B7C2EEFD8DAC7806AF67DFCD92EB18126BC08312A7F2D6F3862E46013C7A6135",
+    )
+    val MICROG = MjSource(
+        "microg", "microG", "https://microg.org/fdroid/repo/",
+        "9BD06727E62796C0130EB6DAB39B73157451582CBD138E86C468ACC395D14165",
+    )
     /** ~1,400 packages behind a ~15 MB index: opt-in, never part of the default set. */
-    val IZZY = MjSource("izzy", "IzzyOnDroid", "https://apt.izzysoft.de/fdroid/repo/")
+    val IZZY = MjSource(
+        "izzy", "IzzyOnDroid", "https://apt.izzysoft.de/fdroid/repo/",
+        "3BF0D6ABFEAE2F401707B6D966BE743BF0EEE49C2561B9BA39073711F628937A",
+    )
 
     val ALL: List<MjSource> = listOf(GUARDIAN, MICROG, IZZY)
 
@@ -67,22 +86,46 @@ object MjSources {
      * Parses one repo's `index-v2.json` body into apps, sorted by name.
      *
      * Per package: name/summary/description prefer `en-US`, then any `en-*`, then any locale;
-     * the newest build is the highest `versionCode` among `.apk` files (not the most recently
-     * added, so a re-published old build never wins); icon/screenshot/APK names are resolved
-     * against [MjSource.repoUrl]. Packages with no usable APK build are skipped, and a body
-     * that is not an index at all yields an empty list rather than throwing.
+     * icon/screenshot/APK names are resolved against [MjSource.repoUrl]. Packages with no
+     * usable APK build are skipped, and a body that is not an index at all yields an empty
+     * list rather than throwing.
+     *
+     * Build selection is ABI-aware (v5.3, for per-ABI split repos like KDE/SimpleX):
+     * builds whose `nativecode` does not intersect [abis] (device preference order,
+     * e.g. `Build.SUPPORTED_ABIS`) are never offered — an arm64-only build on an
+     * armeabi-v7a phone only fails at install time — and builds needing a newer
+     * Android than [sdkInt] are skipped too. Among compatible builds the newest
+     * versionName wins first (split versionCodes differ by an ABI offset, so raw
+     * versionCode must not let an older release's arm64 split beat a newer
+     * release), then the highest versionCode, then `added`. Every compatible
+     * build of the chosen versionName is exposed as a variant, best first.
+     * Empty [abis] / zero [sdkInt] mean "unknown" (legacy callers, tests): no
+     * filtering, previous highest-versionCode behaviour within the newest name.
      */
-    fun parseIndex(jsonText: String, source: MjSource): List<AppItem> {
+    fun parseIndex(
+        jsonText: String,
+        source: MjSource,
+        abis: List<String> = emptyList(),
+        sdkInt: Int = 0,
+    ): List<AppItem> {
         val root = runCatching { json.parseToJsonElement(jsonText) as? JsonObject }.getOrNull() ?: return emptyList()
         val packages = root["packages"] as? JsonObject ?: return emptyList()
-        return packages.entries.mapNotNull { (pkg, entry) -> parsePackage(pkg, entry as? JsonObject, source) }
-            .sortedBy { it.name.lowercase() }
+        return packages.entries.mapNotNull { (pkg, entry) ->
+            parsePackage(pkg, entry as? JsonObject, source, abis, sdkInt)
+        }.sortedBy { it.name.lowercase() }
     }
 
-    private fun parsePackage(pkg: String, entry: JsonObject?, source: MjSource): AppItem? {
+    private fun parsePackage(
+        pkg: String,
+        entry: JsonObject?,
+        source: MjSource,
+        abis: List<String>,
+        sdkInt: Int,
+    ): AppItem? {
         if (pkg.isBlank() || entry == null) return null
         val meta = entry["metadata"] as? JsonObject ?: JsonObject(emptyMap())
-        val build = latestBuild(entry["versions"]) ?: return null
+        val builds = selectBuilds(entry["versions"], abis, sdkInt)
+        val build = builds.firstOrNull() ?: return null
 
         val name = localized(meta["name"]) ?: pkg
         val summary = localized(meta["summary"])?.let(::cleanText)
@@ -93,15 +136,20 @@ object MjSources {
             description.startsWith(summary) -> description
             else -> "$summary\n\n$description"
         }
-        val downloadUrl = resolve(source, build.fileName)
-        val date = build.addedMs.takeIf { it > 0 }?.let { IsoTime.isoDateFromEpochSeconds(it / 1000) }.orEmpty()
-        val variant = AppVariant(
-            arch = archLabel(build.nativeCode),
-            url = downloadUrl,
-            size = build.sizeBytes,
-            name = build.fileName.substringAfterLast('/'),
-            date = date,
-        )
+        fun variantOf(b: Build): AppVariant {
+            val date = b.addedMs.takeIf { it > 0 }?.let { IsoTime.isoDateFromEpochSeconds(it / 1000) }.orEmpty()
+            return AppVariant(
+                arch = archLabel(b.nativeCode),
+                url = resolve(source, b.fileName),
+                size = b.sizeBytes,
+                name = b.fileName.substringAfterLast('/'),
+                date = date,
+            )
+        }
+        val variants = builds.map(::variantOf)
+        val variant = variants.first()
+        val downloadUrl = variant.url
+        val date = variant.date
         return AppItem(
             id = "source:${source.id}:$pkg",
             name = name,
@@ -110,13 +158,13 @@ object MjSources {
             version = build.versionName,
             latestVersion = build.versionName,
             downloadUrl = downloadUrl,
-            variants = listOf(variant),
+            variants = variants,
             availableVersions = listOf(
                 VersionOption(
                     type = "Stable",
                     version = build.versionName,
                     date = date,
-                    variants = listOf(variant),
+                    variants = variants,
                     versionCode = build.versionCode,
                 )
             ),
@@ -140,20 +188,25 @@ object MjSources {
         val sizeBytes: Long?,
         val addedMs: Long,
         val nativeCode: List<String>,
+        val minSdk: Long = 0,
     )
 
-    /** Highest versionCode wins; `added` only breaks ties (same code re-published). */
-    private fun latestBuild(versions: JsonElement?): Build? {
+    /**
+     * Compatible builds of the newest versionName, best first (see [parseIndex]).
+     * Empty when nothing installable exists for this device.
+     */
+    private fun selectBuilds(versions: JsonElement?, abis: List<String>, sdkInt: Int): List<Build> {
         val entries: List<JsonObject> = when (versions) {
             is JsonObject -> versions.values.mapNotNull { it as? JsonObject }
             is JsonArray -> versions.mapNotNull { it as? JsonObject }
             else -> emptyList()
         }
-        return entries.mapNotNull { v ->
+        val all = entries.mapNotNull { v ->
             val file = v["file"] as? JsonObject
             val fileName = str(file?.get("name"))?.takeIf { it.endsWith(".apk", ignoreCase = true) } ?: return@mapNotNull null
             val manifest = v["manifest"] as? JsonObject
             val code = long(manifest?.get("versionCode")) ?: long(v["versionCode"]) ?: return@mapNotNull null
+            val usesSdk = manifest?.get("usesSdk") as? JsonObject
             Build(
                 versionName = str(manifest?.get("versionName")) ?: str(v["versionName"]) ?: code.toString(),
                 versionCode = code,
@@ -162,8 +215,64 @@ object MjSources {
                 addedMs = epochMs(long(v["added"])),
                 nativeCode = (manifest?.get("nativecode") as? JsonArray).orEmpty()
                     .mapNotNull { str(it) },
+                minSdk = long(usesSdk?.get("minSdkVersion")) ?: long(manifest?.get("minSdkVersion")) ?: 0L,
             )
-        }.maxWithOrNull(compareBy({ it.versionCode }, { it.addedMs }))
+        }
+        val compatible = all.filter { b ->
+            (sdkInt <= 0 || b.minSdk <= sdkInt) && isAbiCompatible(b.nativeCode, abis)
+        }
+        if (compatible.isEmpty()) return emptyList()
+        val newestName = compatible.maxWithOrNull { a, b ->
+            val byName = versionNameKey(a.versionName).compareTo(versionNameKey(b.versionName))
+            if (byName != 0) byName else a.addedMs.compareTo(b.addedMs)
+        }!!.versionName
+        return compatible.filter { it.versionName == newestName }
+            .sortedWith(
+                compareByDescending<Build> { abiPreference(it.nativeCode, abis) }
+                    .thenByDescending { it.versionCode }
+                    .thenByDescending { it.addedMs },
+            )
+            .distinctBy { it.fileName }
+    }
+
+    /** No native code = universal. `armeabi` builds run on armeabi-v7a devices. */
+    private fun isAbiCompatible(nativeCode: List<String>, abis: List<String>): Boolean {
+        if (abis.isEmpty() || nativeCode.isEmpty()) return true
+        val device = abis.map { it.lowercase() }.toSet()
+        return nativeCode.any { code ->
+            val c = code.lowercase()
+            c in device || (c == "armeabi" && "armeabi-v7a" in device)
+        }
+    }
+
+    /**
+     * Higher is better: a build for the device's first ABI beats one for its
+     * second, which beats universal. Split versionCodes already encode this
+     * order in practice; this keeps it true even when they do not.
+     */
+    private fun abiPreference(nativeCode: List<String>, abis: List<String>): Int {
+        if (abis.isEmpty()) return 0
+        if (nativeCode.isEmpty()) return 0
+        val codes = nativeCode.map { it.lowercase() }.toSet()
+        val idx = abis.indexOfFirst { abi ->
+            val a = abi.lowercase()
+            a in codes || (a == "armeabi-v7a" && "armeabi" in codes)
+        }
+        return if (idx < 0) -1 else abis.size - idx
+    }
+
+    /** Numeric dotted key: "24.12" > "24.8", "2.0" > "1.9.9"; suffixes ignored. */
+    private fun versionNameKey(name: String): List<Long> =
+        name.trim().removePrefix("v").removePrefix("V")
+            .substringBefore('-').substringBefore('+').substringBefore(' ')
+            .split('.').map { part -> part.filter(Char::isDigit).toLongOrNull() ?: 0L }
+
+    private operator fun List<Long>.compareTo(other: List<Long>): Int {
+        for (i in 0 until maxOf(size, other.size)) {
+            val d = getOrElse(i) { 0L }.compareTo(other.getOrElse(i) { 0L })
+            if (d != 0) return d
+        }
+        return 0
     }
 
     /** Index v2 timestamps are epoch milliseconds; tolerate seconds from hand-rolled repos. */
@@ -323,11 +432,34 @@ object MjSources {
     // ------------------------------------------------------------------ fetching
 
     /**
-     * Downloads and parses one source's index. Throws [IOException] on a non-200 response,
-     * a timeout, or an implausibly large body; a body that parses to no apps returns empty.
+     * Downloads, signature-verifies and parses one source's index (v5.3):
+     * signed `entry.jar` against the pinned fingerprint, then `index-v2.json`
+     * against the SHA-256/size pin inside it ([MjIndexVerifier]). Any failure
+     * — non-200, timeout, oversize, bad signature, stale entry, hash mismatch
+     * — throws [IOException]; there is no unverified fallback. [abis]/[sdkInt]
+     * are the device's, for ABI-aware build selection in [parseIndex].
      */
-    suspend fun fetch(source: MjSource): List<AppItem> = withContext(Dispatchers.IO) {
-        parseIndex(downloadIndex(source), source)
+    suspend fun fetch(
+        source: MjSource,
+        abis: List<String> = emptyList(),
+        sdkInt: Int = 0,
+    ): List<AppItem> = withContext(Dispatchers.IO) {
+        parseIndex(downloadVerifiedIndex(source), source, abis, sdkInt)
+    }
+
+    /** The verified index body; internal so tests can drive it with a local server. */
+    internal fun downloadVerifiedIndex(source: MjSource): String {
+        val entryJson = MjIndexVerifier.verifiedEntryJson(
+            downloadBytes(source, source.entryJarUrl, MAX_ENTRY_JAR_BYTES, "application/java-archive"),
+            source,
+        )
+        val entry = MjIndexVerifier.parseEntry(entryJson, source)
+        if (entry.indexSizeBytes > MAX_INDEX_BYTES) {
+            throw IOException("${source.name} index: signed size ${entry.indexSizeBytes} over cap $MAX_INDEX_BYTES")
+        }
+        val indexBytes = downloadBytes(source, source.indexUrl, entry.indexSizeBytes, "application/json")
+        MjIndexVerifier.verifyIndexBytes(entry, indexBytes, source)
+        return indexBytes.toString(Charsets.UTF_8)
     }
 
     /**
@@ -338,10 +470,12 @@ object MjSources {
     suspend fun fetchEnabled(
         enabledIds: Set<String>,
         existing: Collection<AppItem> = emptyList(),
+        abis: List<String> = emptyList(),
+        sdkInt: Int = 0,
     ): List<AppItem> = coroutineScope {
         val sources = ALL.filter { it.id in enabledIds }
         val results = sources.map { source ->
-            async { runCatching { fetch(source) }.getOrDefault(emptyList()) }
+            async { runCatching { fetch(source, abis, sdkInt) }.getOrDefault(emptyList()) }
         }.awaitAll()
         dedupe(results.flatten(), existing)
     }
@@ -350,24 +484,31 @@ object MjSources {
     private const val READ_TIMEOUT_MS = 60_000
     /** IzzyOnDroid's index is ~15 MB today; this only guards against a runaway body. */
     private const val MAX_INDEX_BYTES = 96L * 1024 * 1024
+    /** entry.jar is a few KB; anything near this is not an entry point. */
+    private const val MAX_ENTRY_JAR_BYTES = 2L * 1024 * 1024
 
-    private fun downloadIndex(source: MjSource): String {
+    private fun downloadBytes(source: MjSource, url: String, maxBytes: Long, accept: String): ByteArray {
         // HTTPS-only, and HttpURLConnection does not follow https→http redirects,
         // so a downgrade redirect surfaces as a non-200 failure below, never cleartext.
-        if (!source.indexUrl.startsWith("https://", ignoreCase = true)) {
+        // The final URL is re-checked anyway: signature/hash pins protect content,
+        // but there is no reason to ever speak cleartext to a repo.
+        if (!url.startsWith("https://", ignoreCase = true)) {
             throw IOException("${source.name} index: refusing non-HTTPS repo URL")
         }
-        val conn = (URI(source.indexUrl).toURL().openConnection() as HttpURLConnection).apply {
+        val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             instanceFollowRedirects = true
-            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept", accept)
             setRequestProperty("Accept-Encoding", "gzip")
             setRequestProperty("User-Agent", "MJ Store (Android; F-Droid index client)")
         }
         try {
             val code = conn.responseCode
             if (code != HttpURLConnection.HTTP_OK) throw IOException("${source.name} index: HTTP $code")
+            if (!conn.url.protocol.equals("https", ignoreCase = true)) {
+                throw IOException("${source.name} index: redirect downgraded to ${conn.url.protocol}")
+            }
             val raw = conn.inputStream
             val stream = if (conn.contentEncoding?.contains("gzip", ignoreCase = true) == true) {
                 GZIPInputStream(raw)
@@ -380,10 +521,10 @@ object MjSources {
                     val read = input.read(buffer)
                     if (read < 0) break
                     total += read
-                    if (total > MAX_INDEX_BYTES) throw IOException("${source.name} index: over $MAX_INDEX_BYTES bytes")
+                    if (total > maxBytes) throw IOException("${source.name} index: over $maxBytes bytes")
                     out.write(buffer, 0, read)
                 }
-                return out.toString(Charsets.UTF_8.name())
+                return out.toByteArray()
             }
         } finally {
             conn.disconnect()
