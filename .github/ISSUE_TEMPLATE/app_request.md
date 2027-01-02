@@ -4,7 +4,7 @@ about: Add an app to the MJ Store catalog
 labels: catalog
 ---
 
-**Open catalog requests here.** MJ Store currently reads the public Orion-Data catalog (see README attribution); requests filed here are reviewed for MJ Store and forwarded upstream when they belong there.
+**Open catalog requests here.** MJ Store currently reads a public catalog feed (see README attribution); requests filed here are reviewed for MJ Store.
 
 This repo is the MJ Store Android client.
 

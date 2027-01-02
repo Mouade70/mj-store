@@ -52,7 +52,7 @@ with its license. Checked 2027-01-01.
 
 - What: MJ Store is a fork of Orion Store; the catalog, download,
   install and update engine keeps its original attribution in source.
-- Source: https://github.com/RookieEnough/Orion-Store
+- Source: Orion Store by RookieEnough, used under GPL-3.0 (attribution retained; no upstream link).
 - License: GPL-3.0 (see `LICENSE`). MJ Store as a whole is GPL-3.0;
   the Apache-2.0 pieces above are compatible with that.
 

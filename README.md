@@ -97,11 +97,11 @@ of the project.
 ## Attribution
 
 MJ Store's store engine (catalog, download, install, updates) is derived from
-[Orion Store](https://github.com/RookieEnough/Orion-Store) by RookieEnough,
+Orion Store by RookieEnough,
 used under the **GNU General Public License v3.0**; the interface in
 `mj.store.ui`, the icon and the MJ identity are original MJ work. Catalog
 data comes from the public
-[Orion-Data](https://github.com/RookieEnough/Orion-Data) feed — MJ Store does
+Orion-Data feed — MJ Store does
 not run its own catalog backend yet, and it self-updates only from this
 repository. MJ Store is not affiliated with or endorsed by the upstream
 project; please report MJ Store issues here, not upstream. Bundled-component

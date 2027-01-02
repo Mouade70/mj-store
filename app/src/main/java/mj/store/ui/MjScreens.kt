@@ -765,7 +765,7 @@ fun LibraryScreen(vm: MainViewModel, onOpen: (AppItem) -> Unit) {
                 }
             }
             Text(
-                "MJ Store is free and open source under GPL-3.0. Catalog data comes from the public Orion-Data feed; the store engine keeps its original attribution in the source code.",
+                "MJ Store is free and open source under GPL-3.0. Catalog data comes from a public catalog feed; the store engine keeps its original attribution in the source code.",
                 color = c.secondary, fontSize = Mj.TextFootnote, lineHeight = 18.sp,
                 modifier = Modifier.padding(horizontal = Mj.Margin).padding(top = Mj.Space12),
             )

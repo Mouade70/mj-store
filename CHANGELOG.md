@@ -129,7 +129,7 @@
 
 All notable changes to **MJ Store** are documented here.
 
-MJ Store is a fork of [Orion Store](https://github.com/RookieEnough/Orion-Store)
+MJ Store is a fork of Orion Store
 by RookieEnough (GPL-3.0). This changelog covers MJ Store's own releases only;
 for everything before the fork, see Orion Store's release history. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and MJ
@@ -177,7 +177,7 @@ identity, signing key and release line on top of upstream's work.
   Shizuku / Dhizuku / root / wireless-ADB installers, local APK & bundle
   installs, Sentinel + VirusTotal checks, Guardian tools, Shizuku apps and
   Magisk modules sections, AI assistant, Material 3 Expressive theming.
-- Catalog data source: [Orion-Data](https://github.com/RookieEnough/Orion-Data),
+- Catalog data source: Orion-Data,
   maintained by the Orion Store project.
 - Internal package name (`com.orion.store`) and class names, deliberately, to
   keep upstream merges mechanical and authorship clear.

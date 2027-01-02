@@ -1,9 +1,9 @@
 # Contributing to MJ Store
 
-Thanks for helping! MJ Store (a GPL-3.0 fork of Orion Store — see README attribution) is a native Kotlin / Jetpack Compose Android app, with the catalog living in [Orion-Data](https://github.com/RookieEnough/Orion-Data). Pick the right repo:
+Thanks for helping! MJ Store (a GPL-3.0 fork of Orion Store — see README attribution) is a native Kotlin / Jetpack Compose Android app, with catalog data coming from a public feed. Pick the right place:
 
 - **Client bugs and features** (UI, downloads, installs, settings) → this repo
-- **Catalog listings, apps.json, data-plane scripts** → [Orion-Data](https://github.com/RookieEnough/Orion-Data)
+- **Catalog listings, apps.json, data-plane scripts** → this repo (reviewed for MJ Store)
 
 ## Build
 
@@ -48,7 +48,7 @@ Optional screenshot tests (dev only, needs network):
 
 ## Issues
 
-Use the issue templates. For crashes, include Android version, device, and MJ Store version (About → version). For catalog requests (missing apps, wrong versions), open them on Orion-Data.
+Use the issue templates. For crashes, include Android version, device, and MJ Store version (About → version). For catalog requests (missing apps, wrong versions), open them here and they will be reviewed for MJ Store.
 
 ## License
 

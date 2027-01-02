@@ -13,7 +13,7 @@ engine is GPL-3.0 derived (see README Attribution).
   state.
 - **Backend-light**: there is no MJ Store server. The catalog and remote
   configuration are public JSON from
-  [Orion-Data](https://github.com/RookieEnough/Orion-Data), and app binaries
+  Orion-Data, and app binaries
   are downloaded from each app's upstream release source (GitHub, GitLab or
   Codeberg).
 - **Identity**: application ID `app.mjstore.android`, version `2.1.0`
@@ -95,9 +95,8 @@ ui/MainViewModel.kt
 
 ### Catalog data source
 
-All catalog data comes from **Orion-Data**
-(`github.com/RookieEnough/Orion-Data`), maintained by the Orion Store
-project:
+All catalog data comes from the public **Orion-Data** feed,
+maintained by the Orion Store project:
 
 - `config.json` (main branch) — catalog configuration only. Its store-identity
   fields (versions, download URL, maintenance, announcements, socials,

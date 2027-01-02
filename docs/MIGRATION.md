@@ -1,6 +1,6 @@
 # MJ Store — origin and identity record
 
-MJ Store is a fork of [Orion Store](https://github.com/RookieEnough/Orion-Store)
+MJ Store is a fork of Orion Store
 by RookieEnough, redistributed under the GNU General Public License v3.0. This
 document records what the fork changes, what it deliberately keeps, and what
 installing MJ Store means if you already use Orion Store.
@@ -11,7 +11,7 @@ installing MJ Store means if you already use Orion Store.
   version 3.5.9 (versionCode 60) at fork time.
 - MJ Store starts its own versioning at **1.0.0 (versionCode 1)**.
 - Catalog data continues to come from upstream's public
-  [Orion-Data](https://github.com/RookieEnough/Orion-Data) repository. MJ
+  Orion-Data repository. MJ
   Store has no catalog backend of its own.
 
 ## Identity changes
