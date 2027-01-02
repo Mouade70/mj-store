@@ -2,9 +2,10 @@
 
 ## Why clean-room
 
-Prism is a Rust desktop download manager (MIT). It has no Android build, and
-MJ Store is Kotlin/Jetpack Compose, so Prism cannot be linked, ported
-mechanically, or shipped inside the APK. This engine is therefore an
+Prism is a Rust download manager (MIT) that now also has a mobile core
+(`prism-mobile`, UniFFI). A reflective bridge to that core lives in
+`mj/store/prism/` — see `docs/PRISM_BRIDGE.md`; since 5.2.0 its `.so` ships
+in the APK and eligible downloads try Prism first. This engine is an
 **equivalent written from scratch in Kotlin**: it takes the *ideas* a modern
 segmented downloader is built on — many parallel range connections, dynamic
 segment splitting so no connection idles at the tail, resume that survives

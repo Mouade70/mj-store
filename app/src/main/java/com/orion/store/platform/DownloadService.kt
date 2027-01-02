@@ -68,9 +68,13 @@ data class Dl(
 
 /** Download engine ported from AppTrackerPlugin.DownloadTask: Range resume, 3 retries, html/4xx fail fast, .tmp then rename.
  *  Big files from servers that take ranges come down over many connections at once: CDNs like GitHub's cap speed per connection.
- *  The split path is a clean-room, Prism-style engine written in Kotlin (Prism itself is a Rust desktop app with no
- *  Android build, so none of its code is used): adaptive 8-16 segments by file size, work-stealing segment splits,
- *  and segment state persisted on disk so a download resumes after the process dies. See docs/PRISM_ENGINE.md. */
+ *  The split path is a clean-room, Prism-style engine written in Kotlin: adaptive 8-16 segments by file size,
+ *  work-stealing segment splits, and segment state persisted on disk so a download resumes after the process dies.
+ *  See docs/PRISM_ENGINE.md.
+ *
+ *  When Prism's Rust core (`libprism_mobile.so` + UniFFI bindings) is present in the APK, eligible downloads
+ *  go through it first via `mj.store.prism.PrismBridge`; any Prism failure falls back to this Kotlin engine,
+ *  which stays the engine of record for auth-token, urgent and pre-API-29 downloads. See docs/PRISM_BRIDGE.md. */
 object Downloads {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -271,6 +275,9 @@ object Downloads {
 
     fun init(ctx: Context, keep: String?) {
         app = ctx.applicationContext
+        // Start Prism's core in the background when its .so is shipped; a no-op
+        // (availability = Unavailable) until then. Never blocks init.
+        runCatching { mj.store.prism.PrismBridge.warmUp(app, dir()) }
         runCatching {
             File(dir(), ".nomedia").createNewFile()
             dir().listFiles { f -> f.name.startsWith("MJStore_") && f.name.endsWith(".apk") && f.name != keep && !jobs.containsKey(f.name) }?.forEach { it.delete() }
@@ -331,7 +338,10 @@ object Downloads {
 
     fun cancel(fileName: String) {
         if (!jobs.containsKey(fileName)) throw NativeError("INVALID_DOWNLOAD_ID")
-        cancelled += fileName; calls.keys.filter { it == fileName || it.startsWith("$fileName#") }.forEach { calls.remove(it)?.cancel() }; jobs[fileName]?.cancel()
+        cancelled += fileName
+        // If Prism owns this download, pause+delete it there too (no-op otherwise).
+        runCatching { mj.store.prism.PrismBridge.cancel(fileName) }
+        calls.keys.filter { it == fileName || it.startsWith("$fileName#") }.forEach { calls.remove(it)?.cancel() }; jobs[fileName]?.cancel()
     }
 
     /** getDownloadProgress semantics: active → RUNNING/FAILED, else SUCCESSFUL only when the file exists and is non-empty. */
@@ -345,12 +355,13 @@ object Downloads {
     private suspend fun run(url: String, name: String, turn: Deferred<Unit>?) {
         var result = R.RETRY
         try {
-            if (turn == null) result = fetch(url, name)
+            // Urgent (self-update) downloads never wait for, or depend on, Prism.
+            if (turn == null) result = fetch(url, name, urgent = true)
             else gate.withSlot(turn, onWait = { set(name) { it.copy(queued = true, speedBytesPerSec = 0) } }) {
                 set(name) { it.copy(queued = false) }
                 // The time spent waiting does not count against the 30 minutes
                 stayAwake()
-                result = fetch(url, name)
+                result = fetch(url, name, urgent = false)
             }
         } finally {
             calls.keys.filter { it == name || it.startsWith("$name#") }.forEach { calls.remove(it) }
@@ -367,7 +378,8 @@ object Downloads {
         }
     }
 
-    private suspend fun fetch(url: String, name: String): R {
+    private suspend fun fetch(url: String, name: String, urgent: Boolean): R {
+        if (!urgent && name !in cancelled && prismFirst(url, name)) return R.OK
         var result = R.RETRY; var tries = 0
         while (tries < 3 && name !in cancelled) {
             result = runCatching { attempt(url, name) }.getOrDefault(R.RETRY)
@@ -376,6 +388,45 @@ object Downloads {
         }
         return result
     }
+
+    /**
+     * One attempt through Prism's Rust core. True only when the finished file is
+     * at `dir()/name`; every other outcome (core absent, ineligible URL, Prism
+     * failure or stall, cancel) returns false and the Kotlin engine below runs
+     * exactly as before. The queue gate, wake lock and foreground service are
+     * already held by the caller, so Prism downloads obey `maxDownloads` too.
+     */
+    private suspend fun prismFirst(url: String, name: String): Boolean {
+        val bridge = mj.store.prism.PrismBridge
+        // Token downloads stay here: Prism's WebSession cannot send Authorization.
+        if (bridge.ineligibleReason(url, AssetAuth.headers(url).isNotEmpty()) != null) return false
+        if (!bridge.awaitReady(app, dir(), PRISM_READY_TIMEOUT_MS)) return false
+        if (name in cancelled) return false
+        // MJ's `#<page>` fragment is the Referer, never part of the request.
+        val referer = url.substringAfter('#', "").takeIf { it.startsWith("http") }
+        val cleanUrl = url.substringBefore('#')
+        val outcome = runCatching {
+            bridge.download(cleanUrl, name, dir(), referer) { downloaded, total, speed, segments ->
+                set(name) {
+                    it.copy(
+                        progress = if (total > 0) (downloaded * 100 / total).toInt().coerceIn(0, 100) else it.progress,
+                        downloadedBytes = downloaded,
+                        totalBytes = if (total > 0) total else it.totalBytes,
+                        speedBytesPerSec = speed,
+                        segments = segments,
+                    )
+                }
+            }
+        }.getOrNull() ?: return false
+        return when (outcome) {
+            is mj.store.prism.PrismBridge.Outcome.Completed ->
+                outcome.file.name == name && outcome.file.isFile && outcome.file.length() > 0
+            is mj.store.prism.PrismBridge.Outcome.Fallback -> false
+        }
+    }
+
+    /** How long a queued download waits for the Prism core before using the Kotlin engine. */
+    private const val PRISM_READY_TIMEOUT_MS = 5_000L
 
     /** A link may end in `#<page address>`: that page is sent as the Referer (the fragment itself is never part of the request). */
     private fun req(url: String) = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Linux; Android 13) Chrome/110.0.0.0").header("Accept-Encoding", "identity").also { b ->

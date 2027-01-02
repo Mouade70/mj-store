@@ -56,6 +56,43 @@ with its license. Checked 2027-01-01.
 - License: GPL-3.0 (see `LICENSE`). MJ Store as a whole is GPL-3.0;
   the Apache-2.0 pieces above are compatible with that.
 
+## Download core — Prism (Jan Sechovec and Prism contributors)
+
+- What: MJ Store's download path can run on Prism's Rust core
+  (`crates/prism-mobile`, UniFFI) through the reflective bridge in
+  `mj/store/prism/PrismBridge.kt`, plus the JNI shim
+  `app/prism/mobile/PrismNative.kt` whose name is fixed by the core's native
+  symbol and which mirrors Prism's own Android app. Design and fallback:
+  `docs/PRISM_BRIDGE.md`.
+- Source: https://github.com/FortoGraphy/prism-download-manager (local
+  checkout `prism-src`, version 1.4.6)
+- License: MIT License — Copyright (c) 2026 Jan Sechovec and Prism
+  contributors. Permission is hereby granted, free of charge, to any person
+  obtaining a copy of this software and associated documentation files (the
+  "Software"), to deal in the Software without restriction, including without
+  limitation the rights to use, copy, modify, merge, publish, distribute,
+  sublicense, and/or sell copies of the Software, and to permit persons to
+  whom the Software is furnished to do so, subject to the following
+  conditions: the above copyright notice and this permission notice shall be
+  included in all copies or substantial portions of the Software. THE
+  SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+  DEALINGS IN THE SOFTWARE.
+- Status: shipped since 5.2.0 — `libprism_mobile.so` for arm64-v8a,
+  armeabi-v7a and x86_64 (split APKs) plus the generated UniFFI bindings
+  (`app/prism/mobile/core/ffi/prism_mobile.kt`). The .so binaries ship in
+  GitHub Release APKs, never in git. Prism's own third-party notices for the
+  crates compiled into the core are in Prism's `THIRD_PARTY.md` and
+  `mobile/licences.json`.
+- Runtime deps of the core: JNA 5.19.1 (`net.java.dev.jna:jna`, Apache-2.0
+  or LGPL-2.1, used under Apache-2.0) and rustls-platform-verifier 0.2.0
+  (`org.rustls:rustls-platform-verifier`, MIT or Apache-2.0).
+- Compatibility: MIT is compatible with MJ Store's GPL-3.0.
+
 ## Not used
 
 - Hugeicons free icons are MIT-licensed, but there is no official

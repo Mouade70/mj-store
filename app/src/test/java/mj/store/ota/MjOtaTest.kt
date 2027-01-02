@@ -29,6 +29,25 @@ class MjOtaTest {
         assertTrue(MjOta.parseUpdate("[${release("v9.0.0", pre = true)}]", "2.1.0", allowPrerelease = true) != null)
         assertNull(MjOta.parseUpdate("[${release("v9.0.0", url = "https://github.com/RookieEnough/Orion-Store/releases/download/v9/x.apk")}]", "2.1.0"))
     }
+    private fun splitRelease(tag: String) = """
+        {"tag_name":"$tag","draft":false,"prerelease":false,"body":"notes","html_url":"https://github.com/Mouade70/mj-store/releases/tag/$tag",
+         "assets":[
+          {"name":"mj-store-5.2.0-arm64-v8a.apk","size":111,"digest":"sha256:${"a".repeat(64)}","browser_download_url":"https://github.com/Mouade70/mj-store/releases/download/$tag/mj-store-5.2.0-arm64-v8a.apk"},
+          {"name":"mj-store-5.2.0-armeabi-v7a.apk","size":222,"digest":"sha256:${"b".repeat(64)}","browser_download_url":"https://github.com/Mouade70/mj-store/releases/download/$tag/mj-store-5.2.0-armeabi-v7a.apk"},
+          {"name":"mj-store-5.2.0-x86_64.apk","size":333,"digest":"sha256:${"c".repeat(64)}","browser_download_url":"https://github.com/Mouade70/mj-store/releases/download/$tag/mj-store-5.2.0-x86_64.apk"}]}
+    """.trimIndent()
+
+    @Test fun splitAssetMatchesDeviceAbi() {
+        val json = "[${splitRelease("v5.2.0")}]"
+        assertEquals(111L, MjOta.parseUpdate(json, "5.1.0", abis = listOf("arm64-v8a", "armeabi-v7a"))!!.sizeBytes)
+        assertEquals(222L, MjOta.parseUpdate(json, "5.1.0", abis = listOf("armeabi-v7a"))!!.sizeBytes)
+        assertEquals(333L, MjOta.parseUpdate(json, "5.1.0", abis = listOf("x86_64"))!!.sizeBytes)
+        // No ABI info: first asset (arm64 primary), as pre-split OTA behaved.
+        assertEquals(111L, MjOta.parseUpdate(json, "5.1.0")!!.sizeBytes)
+        // Only other-ABI assets: no update offered rather than a broken install.
+        assertNull(MjOta.parseUpdate(json, "5.1.0", abis = listOf("riscv64")))
+    }
+
     @Test fun versionCompareNumeric() {
         assertTrue(MjOta.compareVersions("2.10.0", "2.9.9") > 0)
         assertEquals(0, MjOta.compareVersions("v2.1.0", "2.1"))

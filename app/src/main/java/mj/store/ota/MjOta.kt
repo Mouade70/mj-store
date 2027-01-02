@@ -43,7 +43,15 @@ object MjOta {
      * Newest non-draft release (pre-releases only when [allowPrerelease]) that is newer than
      * [currentVersion] and carries an .apk asset hosted under this repo. Null = up to date.
      */
-    fun parseUpdate(jsonText: String, currentVersion: String, allowPrerelease: Boolean = false): OtaRelease? {
+    /** ABI tags used in split-APK asset names since 5.2.0 (mj-store-<version>-<abi>.apk). */
+    private val ABI_TAGS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
+    fun parseUpdate(
+        jsonText: String,
+        currentVersion: String,
+        allowPrerelease: Boolean = false,
+        abis: List<String> = emptyList(),
+    ): OtaRelease? {
         val arr = runCatching { Json.parseToJsonElement(jsonText) as? JsonArray }.getOrNull() ?: return null
         var best: OtaRelease? = null
         for (el in arr) {
@@ -56,21 +64,36 @@ object MjOta {
             if (version.isEmpty() || !isNewer(currentVersion, version)) continue
             if (best != null && compareVersions(version, best.version) <= 0) continue
             val assets = o["assets"] as? JsonArray ?: continue
-            for (a in assets) {
-                val ao = a as? JsonObject ?: continue
+            // Split APKs (5.2.0+): pick the asset for this device's ABI, in the
+            // device's own preference order; an untagged (universal) asset is the
+            // fallback. With no ABI info (old callers/tests) the first asset wins,
+            // as before. A release whose assets are all for other ABIs is skipped:
+            // offering it would only fail at install time.
+            val candidates = assets.mapNotNull { it as? JsonObject }.filter { ao ->
+                val name = (ao["name"] as? JsonPrimitive)?.content.orEmpty()
+                val url = (ao["browser_download_url"] as? JsonPrimitive)?.content.orEmpty()
+                name.endsWith(".apk", ignoreCase = true) && url.startsWith(DOWNLOAD_PREFIX)
+            }
+            fun assetName(ao: JsonObject) = (ao["name"] as? JsonPrimitive)?.content.orEmpty().lowercase()
+            val chosen = when {
+                candidates.isEmpty() -> null
+                abis.isEmpty() -> candidates.first()
+                else -> abis.firstNotNullOfOrNull { abi ->
+                    candidates.firstOrNull { assetName(it).contains(abi.lowercase()) }
+                } ?: candidates.firstOrNull { ao -> ABI_TAGS.none { assetName(ao).contains(it) } }
+            } ?: continue
+            run {
+                val ao = chosen
                 fun astr(k: String) = (ao[k] as? JsonPrimitive)?.content.orEmpty()
-                val name = astr("name"); val url = astr("browser_download_url")
-                if (!name.endsWith(".apk", ignoreCase = true) || !url.startsWith(DOWNLOAD_PREFIX)) continue
                 best = OtaRelease(
                     version = version,
-                    apkUrl = url,
+                    apkUrl = astr("browser_download_url"),
                     fileName = "MJStore_$version.apk",
                     sizeBytes = (ao["size"] as? JsonPrimitive)?.longOrNull ?: 0L,
                     sha256 = astr("digest").removePrefix("sha256:").takeIf { it.length == 64 },
                     notes = str("body"),
                     htmlUrl = str("html_url"),
                 )
-                break
             }
         }
         return best

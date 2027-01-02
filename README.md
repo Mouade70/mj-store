@@ -10,11 +10,13 @@ MJ Store browses a public catalog of open-source apps, resolves releases
 directly from their original sources (GitHub, GitLab, Codeberg), and installs
 and updates them on-device. Every download shows where it comes from.
 
-> **Status:** MJ Store 5.0.0 — master product rebuild,
+> **Status:** MJ Store 5.2.0 — real Prism Rust download core
+> (arm64-v8a / armeabi-v7a / x86_64 split APKs, Kotlin engine fallback),
 > artwork hero cards, Material Symbols icons and Lottie animation
 > (licensed ready-made pieces, see [CREDITS.md](CREDITS.md)), and
 > MJ Music featured inside the store.
-> Download the APK from [Releases](https://github.com/Mouade70/mj-store/releases).
+> Download the APK for your device ABI (arm64-v8a for almost all phones)
+> from [Releases](https://github.com/Mouade70/mj-store/releases).
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Platform: Android](https://img.shields.io/badge/Platform-Android%207.0%2B-green.svg)](#requirements)

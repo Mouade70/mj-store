@@ -50,3 +50,6 @@ app/src/main/res/raw/*.wav
 
 # MJ Store release artifacts (publish via GitHub Releases, not git)
 *.apk
+
+# Prism native core: built .so files ship in GitHub Release APKs, never in git
+app/src/main/jniLibs/**/*.so

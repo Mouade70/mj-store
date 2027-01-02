@@ -1612,7 +1612,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (manual) toast(otaError)
                 return@launch
             }
-            val update = mj.store.ota.MjOta.parseUpdate(raw, STORE_VERSION, allowPrerelease = s.storeBeta)
+            val update = mj.store.ota.MjOta.parseUpdate(raw, STORE_VERSION, allowPrerelease = s.storeBeta, abis = Build.SUPPORTED_ABIS?.toList().orEmpty())
             if (update == null) {
                 otaRelease = null; storeUpdateAvailable = false; otaStatus = "uptodate"
                 if (manual) toast("MJ Store $STORE_VERSION is up to date")

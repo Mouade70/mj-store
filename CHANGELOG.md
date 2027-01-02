@@ -1,3 +1,15 @@
+## 5.2.0
+
+- Real Prism core: `libprism_mobile.so` (Prism's Rust download engine, MIT)
+  + generated UniFFI bindings ship in the APK for arm64-v8a, armeabi-v7a and
+  x86_64; eligible downloads (API 29+, plain http(s), no auth token) run on
+  Prism first, everything else — and any Prism failure — falls back to the
+  Kotlin engine unchanged. See docs/PRISM_BRIDGE.md
+- ABI split APKs instead of one universal APK (the native core is 25-42 MB
+  per ABI): download the APK for your device, arm64-v8a for almost all
+  phones. OTA now picks the release asset matching the device ABI
+- JNA 5.19.1 + rustls-platform-verifier 0.2.0 runtime deps for the core
+
 ## 5.1.0
 
 - Alternatives: YouTube/Spotify/Apple Music and 26 daily apps -> open-source alternatives, MJ Music first for music; search cards + Today section
